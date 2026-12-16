@@ -18,8 +18,7 @@ DEFAULT_OUTPUTS_DIR = str(PROJECT_ROOT / "outputs")
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "storage": {
         "output_dir": DEFAULT_OUTPUTS_DIR,
-        "auto_cleanup_audio": True,
-        "auto_cleanup_source_video": False
+        "auto_cleanup_audio": True
     },
     "ai": {
         "whisper_model": "base",

@@ -97,9 +97,6 @@ function populateSettingsForm(settings, diag) {
   const cleanAudioCb = document.getElementById('settingAutoCleanupAudio');
   if (cleanAudioCb) cleanAudioCb.checked = Boolean(settings.storage?.auto_cleanup_audio);
 
-  const cleanSourceCb = document.getElementById('settingAutoCleanupSource');
-  if (cleanSourceCb) cleanSourceCb.checked = Boolean(settings.storage?.auto_cleanup_source_video);
-
   // 2. AI Model & Language
   const modelInput = document.getElementById('settingWhisperModel');
   if (modelInput) modelInput.value = settings.ai?.whisper_model || 'base';
@@ -499,8 +496,7 @@ async function handleSaveSettings() {
   const payload = {
     storage: {
       output_dir: document.getElementById('settingOutputDir')?.value.trim() || '',
-      auto_cleanup_audio: Boolean(document.getElementById('settingAutoCleanupAudio')?.checked),
-      auto_cleanup_source_video: Boolean(document.getElementById('settingAutoCleanupSource')?.checked)
+      auto_cleanup_audio: Boolean(document.getElementById('settingAutoCleanupAudio')?.checked)
     },
     ai: {
       whisper_model: document.getElementById('settingWhisperModel')?.value || 'base',

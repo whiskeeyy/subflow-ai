@@ -721,14 +721,6 @@
                   <span class="text-[11px] text-slate-500">Giúp tiết kiệm dung lượng ổ đĩa. Khuyên dùng: Bật.</span>
                 </div>
               </label>
-
-              <label class="flex items-start space-x-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 cursor-pointer hover:border-slate-700 transition">
-                <input type="checkbox" id="settingAutoCleanupSource" class="mt-0.5 rounded accent-indigo-500 cursor-pointer">
-                <div>
-                  <span class="text-xs font-medium text-slate-200 block">Tự động xóa file video gốc sau khi nhúng phụ đề hoàn tất</span>
-                  <span class="text-[11px] text-slate-500">Chỉ giữ lại file final_video.mp4 thành phẩm. Khuyên dùng: Tắt.</span>
-                </div>
-              </label>
             </div>
           </div>
 
@@ -755,10 +747,7 @@
               </label>
               <select id="settingWhisperLang" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                 <option value="zh">Tiếng Trung Quốc (zh) — Douyin, Kuaishou, Bilibili [Khuyên dùng]</option>
-                <option value="en">Tiếng Anh (en) — YouTube, TikTok Quốc tế</option>
                 <option value="auto">Tự động nhận diện ngôn ngữ (Auto Detect)</option>
-                <option value="ja">Tiếng Nhật Bản (ja)</option>
-                <option value="ko">Tiếng Hàn Quốc (ko)</option>
               </select>
               <p class="text-[11px] text-slate-500 mt-1.5">Chỉ định rõ ngôn ngữ giúp Whisper nhận diện nhanh hơn 30% so với tự động đoán.</p>
             </div>
@@ -801,10 +790,8 @@
                 Công cụ dịch thuật (Translation Engine)
               </label>
               <select id="settingTransEngine" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                <option value="google_gtx">Google Dịch (Miễn phí) — Nhanh, không cần tài khoản hay API Key</option>
-                <option value="gemini">Google Gemini AI — Dịch văn phong tự nhiên theo ngữ cảnh (Cần API Key)</option>
-                <option value="openai">OpenAI GPT-4o mini — Dịch chuyên sâu (Cần API Key)</option>
-                <option value="deepl">DeepL API — Độ chính xác dịch thuật cao cấp (Cần API Key)</option>
+                <option value="google_gtx">Google Dịch + MyMemory (Miễn phí) — Nhanh, tự động dự phòng 3 tầng</option>
+                <option value="openai">OpenAI GPT-4o mini — Dịch chuyên sâu theo ngữ cảnh (Cần API Key)</option>
               </select>
             </div>
 
