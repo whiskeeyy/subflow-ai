@@ -112,6 +112,8 @@ d:\DVRT/
 │       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper
 │       ├── ui_dialog.js        # Studio Error Modal (gợi ý + traceback), Confirm Modal & Toast (top-4 right-4)
 │       └── utils.js            # Parse/serialize SRT, convert sang WebVTT, chuyển màu Hex <-> ASS BGR
+├── .agents/
+│   └── skills/                 # 5 skill nội bộ subflow-* + 3 community skills (frontend-design, test-driven-development, systematic-debugging)
 ├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop độc lập
 ├── docs/                       # Bộ tài liệu kỹ thuật dự án
 │   ├── SCOPE_AND_MVP.md        # Phạm vi MVP v2.1, hạng mục cắt bỏ & lộ trình sau MVP
@@ -120,6 +122,7 @@ d:\DVRT/
 │   ├── USER_FLOW_AND_WIREFRAME.md # 6 User Flows & Wireframe các màn hình chính
 │   └── API_REFERENCE.md        # Đặc tả chi tiết 16 REST APIs & WebSocket /ws/process
 ├── .github/ISSUE_TEMPLATE/     # Biểu mẫu bug_report.md & feature_request.md
+├── AGENTS.md                   # Quy tắc làm việc cốt lõi cho AI coding agents trong repo
 ├── main_desktop.py             # Entrypoint Desktop Native Window (PyWebView EdgeChromium + cổng động)
 ├── SubFlowAI.spec              # Cấu hình PyInstaller --onedir windowed (không bundle .env)
 ├── installer.iss               # Kịch bản Inno Setup 6 tạo SubFlowAI_Setup_v2.1.exe

@@ -107,9 +107,11 @@ d:\DVRT/
 │       ├── wizard.js           # First-Run Onboarding Wizard tải model lần đầu
 │       ├── ui_dialog.js        # Studio Error/Confirm Modals & Toast notifications
 │       └── utils.js            # Parser/serializer SRT, WebVTT & chuyển đổi màu ASS BGR
+├── .agents/skills/             # 5 skill nội bộ subflow-* + 3 community skills (frontend-design, test-driven-development, systematic-debugging)
 ├── docs/                       # Toàn bộ tài liệu kiến trúc, scope, bảo mật, flow & API
 ├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop .EXE
 ├── outputs/                    # Thư mục đầu ra cục bộ mặc định trên môi trường dev
+├── AGENTS.md                   # Quy tắc làm việc cốt lõi cho AI coding agents trong repo
 ├── main_desktop.py             # Entrypoint Desktop Native Window (PyWebView EdgeChromium)
 ├── SubFlowAI.spec              # Cấu hình PyInstaller (--onedir windowed)
 ├── installer.iss               # Kịch bản Inno Setup 6 tạo bộ cài SubFlowAI_Setup_v2.1.exe
