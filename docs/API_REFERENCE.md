@@ -1,20 +1,19 @@
 # SubFlow AI — Đặc Tả Giao Thức API & WebSocket (API Reference)
 
-Tài liệu này cung cấp chi tiết về giao thức kết nối, các điểm cuối REST API và cấu trúc thông điệp WebSocket thời gian thực của hệ thống **SubFlow AI**.
+Tài liệu này cung cấp chi tiết toàn bộ các điểm cuối **REST API** và giao thức **WebSocket thời gian thực** khớp với mã nguồn `backend/app.py` (v2.1.0).
 
 ---
 
 ## 1. REST Endpoints
 
 ### 1.1. Upload Video Đơn Lẻ
-Tiếp nhận tệp video từ máy tính của người dùng và lưu trữ vào thư mục tác vụ mới.
+Tiếp nhận tệp video từ máy tính của người dùng và lưu trữ vào thư mục tác vụ mới (`video_goc.mp4`), đồng thời ghi nhận vào `history.json`.
 
 - **URL**: `/api/upload`
 - **Phương thức**: `POST`
 - **Content-Type**: `multipart/form-data`
 - **Tham số Request**:
-  - `file`: Tệp video (hỗ trợ `.mp4`, `.mov`, `.mkv`).
-
+  - `file`: Tệp video cục bộ.
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
@@ -27,26 +26,29 @@ Tiếp nhận tệp video từ máy tính của người dùng và lưu trữ v�
 ---
 
 ### 1.2. Upload Video Hàng Loạt (Batch Upload)
-Tiếp nhận nhiều tệp video cùng lúc và tự động đưa vào hàng đợi xử lý bóc tách & dịch thuật AI.
+Tiếp nhận nhiều tệp video cùng lúc và tự động đưa vào hàng đợi xử lý bóc tách & dịch thuật AI tuần tự (`BatchManager`).
 
 - **URL**: `/api/batch/upload`
 - **Phương thức**: `POST`
 - **Content-Type**: `multipart/form-data`
 - **Tham số Request**:
   - `files`: Danh sách các tệp video.
-
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
     "status": "success",
-    "enqueued_count": 5,
+    "enqueued_count": 2,
     "tasks": [
       {
         "task_id": "task_1a2b3c4d",
         "filename": "video_01.mp4",
         "status": "pending",
         "percent": 0,
-        "message": "Đang xếp hàng chờ xử lý AI..."
+        "message": "Đang xếp hàng chờ xử lý AI...",
+        "video_url": "/outputs/task_1a2b3c4d/video_goc.mp4",
+        "srt_url": null,
+        "final_video_url": null,
+        "error": null
       }
     ]
   }
@@ -55,11 +57,10 @@ Tiếp nhận nhiều tệp video cùng lúc và tự động đưa vào hàng �
 ---
 
 ### 1.3. Lấy Trạng Thái Hàng Đợi (Batch Status)
-Truy vấn trạng thái và tiến độ xử lý của tất cả các video trong hàng đợi theo thời gian thực.
+Truy vấn trạng thái và tiến độ xử lý của toàn bộ các video trong hàng đợi.
 
 - **URL**: `/api/batch/status`
 - **Phương thức**: `GET`
-
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   [
@@ -67,18 +68,23 @@ Truy vấn trạng thái và tiến độ xử lý của tất cả các video t
       "task_id": "task_1a2b3c4d",
       "filename": "video_01.mp4",
       "status": "waiting_review",
-      "percent": 75,
+      "percent": 80,
       "message": "Đã dịch xong. Chờ duyệt kịch bản!",
       "video_url": "/outputs/task_1a2b3c4d/video_goc.mp4",
       "srt_url": "/outputs/task_1a2b3c4d/sub_viet.srt",
-      "final_video_url": "/outputs/task_1a2b3c4d/final_video.mp4"
+      "final_video_url": null,
+      "error": null
     },
     {
       "task_id": "task_2e3f4g5h",
       "filename": "video_02.mp4",
       "status": "rendering",
-      "percent": 85,
-      "message": "Đang nhúng phụ đề bằng FFmpeg..."
+      "percent": 88,
+      "message": "Đang nhúng phụ đề: 42% (155.2 FPS)",
+      "video_url": "/outputs/task_2e3f4g5h/video_goc.mp4",
+      "srt_url": "/outputs/task_2e3f4g5h/sub_viet.srt",
+      "final_video_url": null,
+      "error": null
     }
   ]
   ```
@@ -86,16 +92,20 @@ Truy vấn trạng thái và tiến độ xử lý của tất cả các video t
 ---
 
 ### 1.4. Lấy Chi Tiết Kịch Bản Tác Vụ
-Nạp nội dung phụ đề SRT và video của một tác vụ cụ thể để hiển thị lên trình biên tập.
+Nạp nội dung phụ đề SRT và URL video của một tác vụ trong hàng đợi (hoặc từ Lịch sử) để hiển thị lên trình biên tập.
 
 - **URL**: `/api/batch/task/{task_id}`
 - **Phương thức**: `GET`
-
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
-    "task": { "task_id": "task_1a2b3c4d", "filename": "video_01.mp4" },
-    "srt_content": "1\n00:00:00,000 --> 00:00:01,280\nTên tôi là YT\n\n...",
+    "task": {
+      "task_id": "task_1a2b3c4d",
+      "filename": "video_01.mp4",
+      "status": "waiting_review",
+      "percent": 80
+    },
+    "srt_content": "1\n00:00:00,000 --> 00:00:01,200\nTên tôi là YT\n\n...",
     "video_url": "/outputs/task_1a2b3c4d/video_goc.mp4",
     "final_video_url": null
   }
@@ -103,8 +113,8 @@ Nạp nội dung phụ đề SRT và video của một tác vụ cụ thể đ�
 
 ---
 
-### 1.5. Lưu Kịch Bản Đã Hiệu Đính
-Ghi đè nội dung phụ đề sau khi người dùng chỉnh sửa trên bộ thẻ Cue Cards hoặc mã nguồn SRT.
+### 1.5. Lưu Kịch Bản Đã Hiệu Đính (Batch)
+Lưu nội dung phụ đề đã chỉnh sửa vào `sub_viet.srt` của tác vụ trong hàng đợi.
 
 - **URL**: `/api/batch/task/{task_id}/save-srt`
 - **Phương thức**: `POST`
@@ -112,14 +122,22 @@ Ghi đè nội dung phụ đề sau khi người dùng chỉnh sửa trên bộ 
 - **Request Body**:
   ```json
   {
-    "srt_content": "1\n00:00:00,000 --> 00:00:01,280\nNội dung đã chỉnh sửa..."
+    "srt_content": "1\n00:00:00,000 --> 00:00:01,200\nNội dung đã chỉnh sửa..."
   }
   ```
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "message": "Đã lưu phụ đề thành công."
+  }
+  ```
+*(Ghi chú kỹ thuật v2.1: Cần đảm bảo `BatchManager.update_task_srt()` sử dụng `settings_manager.get_output_dir()`, xem mục Lộ trình `v2.1.1` trong `SCOPE_AND_MVP.md`).*
 
 ---
 
-### 1.6. Kích Hoạt Nhúng Phụ Đề Đơn Lẻ (Non-blocking)
-Khởi chạy tiến trình FFmpeg nhúng phụ đề cho một video cụ thể dưới dạng tác vụ chạy ngầm độc lập (không gây nghẽn trình duyệt hay khóa UI).
+### 1.6. Kích Hoạt Nhúng Phụ Đề Đơn Lẻ (Non-blocking Batch Render)
+Khởi chạy tiến trình FFmpeg nhúng phụ đề cho một video trong hàng đợi dưới dạng `asyncio.create_task` chạy ngầm không chặn phản hồi HTTP.
 
 - **URL**: `/api/batch/render-task`
 - **Phương thức**: `POST`
@@ -131,12 +149,11 @@ Khởi chạy tiến trình FFmpeg nhúng phụ đề cho một video cụ thể
     "sub_style": {
       "color_bgr": "&H0000FFFF&",
       "font_size": 20,
-      "margin_v": 140,
+      "margin_v": 86,
       "play_res_y": 1080
     }
   }
   ```
-
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
@@ -154,29 +171,71 @@ Khởi chạy tiến trình FFmpeg nhúng phụ đề cho một video cụ thể
 ---
 
 ### 1.7. Kích Hoạt Nhúng Hàng Loạt (Batch Render All)
-Nhúng phụ đề đồng thời cho toàn bộ các video đang ở trạng thái `waiting_review` (đã duyệt kịch bản).
+Nhúng phụ đề **tuần tự qua `_render_lock`** cho toàn bộ các video đang ở trạng thái `waiting_review`. Endpoint này đợi tới khi các video được xử lý xong mới trả phản hồi.
 
 - **URL**: `/api/batch/render-all`
 - **Phương thức**: `POST`
+- **Content-Type**: `application/json`
 - **Request Body**:
   ```json
   {
     "sub_style": {
       "color_bgr": "&H0000FFFF&",
       "font_size": 20,
-      "margin_v": 140
+      "margin_v": 86,
+      "play_res_y": 1080
     }
+  }
+  ```
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "rendered_count": 2,
+    "tasks": [ ... ]
   }
   ```
 
 ---
 
-### 1.8. Lịch Sử Dự Án (Project History)
-Lấy danh sách các video đã thực hiện trong 30 ngày gần nhất để hiển thị trên History Drawer.
+### 1.8. Nhúng Lại Phụ Đề Nhanh (REST Fallback Re-render)
+Dùng để nhúng lại phụ đề sau khi chỉnh sửa trên Editor mà không chạy lại Phase 1 (tách audio / Whisper / dịch). Tự động được frontend gọi khi WebSocket đã đóng hoặc khi mở lại dự án từ Lịch sử.
+
+- **URL**: `/api/re-render`
+- **Phương thức**: `POST`
+- **Content-Type**: `application/json`
+- **Request Body**:
+  ```json
+  {
+    "task_id": "task_a1b2c3d4",
+    "edited_srt": "1\n00:00:00,000 --> 00:00:01,200\nNội dung mới...",
+    "sub_style": {
+      "color_bgr": "&H0000FFFF&",
+      "font_size": 22,
+      "margin_v": 86,
+      "font_name": "Arial Black",
+      "play_res_y": 1080
+    }
+  }
+  ```
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "SUCCESS",
+    "task_id": "task_a1b2c3d4",
+    "video_url": "/outputs/task_a1b2c3d4/final_video.mp4",
+    "output_dir": "D:\\DVRT\\outputs\\task_a1b2c3d4",
+    "message": "Cập nhật và nhúng lại phụ đề vào video thành công!"
+  }
+  ```
+
+---
+
+### 1.9. Lịch Sử Dự Án (Project History)
+Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` để hiển thị trên History Drawer.
 
 - **URL**: `/api/history`
 - **Phương thức**: `GET`
-
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   [
@@ -184,8 +243,9 @@ Lấy danh sách các video đã thực hiện trong 30 ngày gần nhất để
       "task_id": "task_1a2b3c4d",
       "filename": "video_sample.mp4",
       "status": "done",
+      "created_date": "2026-12-16",
       "date": "Hôm nay",
-      "time": "14:32:05",
+      "time": "14:32",
       "video_url": "/outputs/task_1a2b3c4d/video_goc.mp4",
       "srt_url": "/outputs/task_1a2b3c4d/sub_viet.srt",
       "final_video_url": "/outputs/task_1a2b3c4d/final_video.mp4"
@@ -195,18 +255,25 @@ Lấy danh sách các video đã thực hiện trong 30 ngày gần nhất để
 
 ---
 
-### 1.9. Mở Thư Mục Cục Bộ
-Kích hoạt trình quản lý tệp gốc của hệ điều hành (Windows Explorer, macOS Finder, Linux xdg-open) để mở thư mục thành phẩm.
+### 1.10. Mở Thư Mục Cục Bộ
+Mở trình quản lý tệp gốc của hệ điều hành (Windows Explorer, macOS Finder, Linux `xdg-open`) tại thư mục xuất. Có kiểm tra hợp lệ đường dẫn nằm trong thư mục `outputs` đã cấu hình.
 
 - **URL**: `/api/open-folder`
 - **Phương thức**: `GET`
 - **Query Parameters**:
-  - `path`: Đường dẫn tuyệt đối đến thư mục cần mở (bắt buộc phải nằm trong thư mục lưu trữ đã cấu hình).
+  - `path`: Đường dẫn tuyệt đối đến thư mục cần mở.
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "message": "Đã mở thư mục: D:\\DVRT\\outputs\\task_1a2b3c4d"
+  }
+  ```
 
 ---
 
-### 1.10. Lấy Cấu Hình & Chẩn Đoán Phần Cứng (Settings & Hardware Diagnostics)
-Truy vấn toàn bộ thiết lập hiện tại kết hợp với thông tin tự động chẩn đoán phần cứng (GPU NVIDIA, VRAM, NVENC, mô hình AI khả dụng).
+### 1.11. Lấy Cấu Hình & Chẩn Đoán Phần Cứng
+Truy vấn toàn bộ cấu hình hiện tại kết hợp kết quả tự động chẩn đoán GPU NVIDIA, VRAM, khả năng nạp `cublas64` DLL, encoder NVENC và danh sách model đã tải.
 
 - **URL**: `/api/settings`
 - **Phương thức**: `GET`
@@ -216,8 +283,7 @@ Truy vấn toàn bộ thiết lập hiện tại kết hợp với thông tin t�
     "settings": {
       "storage": {
         "output_dir": "D:\\DVRT\\outputs",
-        "auto_cleanup_audio": true,
-        "auto_cleanup_source_video": false
+        "auto_cleanup_audio": true
       },
       "ai": {
         "whisper_model": "base",
@@ -243,6 +309,7 @@ Truy vấn toàn bộ thiết lập hiện tại kết hợp với thông tin t�
       "has_nvidia_gpu": true,
       "gpu_name": "NVIDIA GeForce RTX 3050",
       "vram_gb": 6.0,
+      "cuda_usable": true,
       "has_nvenc": true,
       "resolved_device": "cuda",
       "resolved_encoder": "h264_nvenc",
@@ -253,13 +320,13 @@ Truy vấn toàn bộ thiết lập hiện tại kết hợp với thông tin t�
 
 ---
 
-### 1.11. Cập Nhật Cấu Hình Hệ Thống (Update Settings)
-Lưu cấu hình người dùng vào `%APPDATA%\SubFlowAI\settings.json` (hoặc `settings.json` cục bộ) một cách nguyên tử (atomic), tự động kiểm tra quyền ghi thư mục xuất video.
+### 1.12. Cập Nhật Cấu Hình Hệ Thống
+Lưu cấu hình vào `%APPDATA%\SubFlowAI\settings.json` theo cơ chế nguyên tử (atomic write), đồng thời kiểm tra quyền ghi của thư mục xuất mới.
 
 - **URL**: `/api/settings`
 - **Phương thức**: `POST`
 - **Content-Type**: `application/json`
-- **Body**: Đối tượng JSON chứa cấu hình từng phần hoặc toàn bộ.
+- **Body**: Đối tượng JSON cấu hình từng phần hoặc toàn bộ.
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
@@ -271,22 +338,19 @@ Lưu cấu hình người dùng vào `%APPDATA%\SubFlowAI\settings.json` (hoặc
 
 ---
 
-### 1.12. Mở Hộp Thoại Chọn Thư Mục Windows (Browse Folder)
-Kích hoạt hộp thoại Windows Shell Folder Picker chuẩn để người dùng duyệt và chọn thư mục lưu trữ video mà không cần nhập đường dẫn thủ công.
+### 1.13. Mở Hộp Thoại Chọn Thư Mục Windows (Browse Folder)
+Mở Windows Shell Folder Picker qua PowerShell (`CREATE_NO_WINDOW`, timeout 60s) để người dùng chọn thư mục lưu trữ.
 
 - **URL**: `/api/settings/browse-folder`
 - **Phương thức**: `POST`
 - **Phản hồi thành công (`200 OK`)**:
-  ```json
-  {
-    "path": "D:\\MyVideos\\ExportSubFlow"
-  }
-  ```
+  - Khi chọn thành công: `{ "path": "D:\\MyVideos\\ExportSubFlow" }`
+  - Khi người dùng bấm Hủy hoặc quá thời gian: `{ "path": null }`
 
 ---
 
-#### 1.13. Khôi Phục Cài Đặt Gốc (Reset Settings)
-Đắt lại toàn bộ cấu hình về giá trị mặc định tối ưu nhất của nhà sản xuất.
+### 1.14. Khôi Phục Cài Đặt Gốc (Reset Settings)
+Đặt lại toàn bộ cấu hình về giá trị mặc định trong `DEFAULT_SETTINGS`.
 
 - **URL**: `/api/settings/reset`
 - **Phương thức**: `POST`
@@ -301,61 +365,59 @@ Kích hoạt hộp thoại Windows Shell Folder Picker chuẩn để người d�
 
 ---
 
-### 1.14. Quản Lý Mô Hình AI Cục Bộ (Offline Models API)
+### 1.15. Quản Lý Mô Hình AI Cục Bộ (Offline Models API)
 
 #### A. Danh Sách Mô Hình (`GET /api/models`)
-Trả về danh sách các mô hình Faster-Whisper được hỗ trợ, kích thước tải về, dung lượng VRAM/RAM yêu cầu và trạng thái cài đặt trên ổ đĩa.
+Trả về catalog 4 mô hình Faster-Whisper (`tiny`, `base`, `small`, `medium`) kèm trạng thái cài đặt trên `%APPDATA%\SubFlowAI\models\`.
 ```json
 [
   {
-    "id": "tiny",
-    "name": "Whisper Tiny",
-    "size_mb": 75,
-    "vram_mb": 500,
+    "id": "base",
+    "name": "Base (Cân bằng, ~145 MB) ⭐ Khuyên dùng",
+    "desc": "Tốc độ nhanh, độ chính xác tốt cho hội thoại phổ thông. Tối ưu cho đa số video.",
+    "size_mb": 145.3,
+    "vram_req": "1.5 GB VRAM / CPU",
     "installed": true,
-    "is_default": true,
-    "speed": "Siêu nhanh (~3-5s)",
-    "accuracy": "Khá (Hội thoại rõ ràng)",
-    "path": "C:\\Users\\admin\\AppData\\Roaming\\SubFlowAI\\models\\whisper-tiny"
+    "path": "C:\\Users\\admin\\AppData\\Roaming\\SubFlowAI\\models\\whisper-base",
+    "is_default": true
   }
 ]
 ```
 
 #### B. Kích Hoạt Tải Mô Hình Ngầm (`POST /api/models/download`)
-Bắt đầu tải mô hình từ HuggingFace trên luồng nền (Daemon Thread).
-- **Body**: `{ "model_id": "base" }`
-- **Phản hồi**: `{ "status": "downloading", "model_id": "base" }`
+Bắt đầu tải mô hình từ HuggingFace (fallback `hf-mirror.com`) trên daemon thread.
+- **Request Body**: `{ "model_id": "base" }`
+- **Phản hồi (`200 OK`)**: `{ "status": "started", "model_id": "base" }` (hoặc `"already_downloading"`, trả lỗi `409` nếu đang tải mô hình khác).
 
 #### C. Lấy Tiến Độ Tải (`GET /api/models/progress`)
-- **Phản hồi**:
+- **Phản hồi (`200 OK`)**:
   ```json
   {
     "model_id": "base",
-    "status": "downloading",
+    "status": "DOWNLOADING",
     "percent": 45.2,
-    "downloaded_mb": 63.3,
-    "total_mb": 140.0,
-    "speed_mb": 4.5
+    "downloaded_mb": 65.7,
+    "total_mb": 145.3,
+    "speed_mbps": 4.8,
+    "eta_seconds": 16,
+    "error": null
   }
   ```
+  *(Giá trị hợp lệ của `status`: `"IDLE" | "DOWNLOADING" | "COMPLETED" | "FAILED"`)*
 
 #### D. Xóa Mô Hình Khỏi Ổ Đĩa (`DELETE /api/models/{model_id}`)
-Xóa sạch thư mục mô hình khỏi ổ đĩa để giải phóng dung lượng. (Có cờ `force=true` nếu là model mặc định).
+- **Query Params**: `?force=true` (bắt buộc nếu xóa model đang đặt làm mặc định).
+- **Phản hồi (`200 OK`)**: `{ "status": "deleted", "model_id": "base" }`
 
 ---
 
-### 1.15. Hủy Tác Vụ Tức Thì (Instant Cancel Pipeline)
-Gửi tín hiệu dừng ngay lập tức tiến trình bóc băng, dịch thuật hoặc render FFmpeg đang chạy.
+### 1.16. Hủy Tác Vụ Tức Thì (Instant Cancel Pipeline)
+Gửi tín hiệu dừng ngay lập tức tiến trình Phase 1 hoặc Phase 2 đang chạy trên WebSocket đơn lẻ.
 
 - **URL**: `/api/pipeline/cancel`
 - **Phương thức**: `POST`
 - **Content-Type**: `application/json`
-- **Request Body**:
-  ```json
-  {
-    "task_id": "task_a1b2c3d4"
-  }
-  ```
+- **Request Body**: `{ "task_id": "task_a1b2c3d4" }`
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
@@ -370,88 +432,112 @@ Gửi tín hiệu dừng ngay lập tức tiến trình bóc băng, dịch thu�
 
 ## 2. Giao Thức WebSocket (`/ws/process`)
 
-Quy trình xử lý tương tác thời gian thực (Human-in-the-loop) đối với chế độ upload video đơn lẻ.
+Quy trình xử lý tương tác thời gian thực (Human-in-the-Loop) cho luồng video đơn lẻ.
 
-- **URL**: `ws://<host>:<port>/ws/process` hoặc `wss://...`
+- **URL**: `ws://<host>:<port>/ws/process`
 
-```
+```text
 Client                                      Server
   │                                           │
   ├─── 1. Kết nối & Gửi Init Payload ────────►│
   │    { "task_id": "task_..." }              │
-  │                                           ├─── Bóc tách âm thanh & dịch thuật
-  │◄── 2. Phát PROGRESS (20%, 50%, 75%) ──────┤    (kèm metrics FPS, Speed, Quote)
+  │                                           ├─── Tách audio (5%) -> Whisper (15-59%) -> Dịch (60-79%)
+  │◄── 2. Phát PROGRESS (5% -> 79%) ──────────┤    (live_text, step, metrics)
   │                                           │
-  │◄── 3. Phát ACTION_REQUIRED ───────────────┤ (Tạm dừng chờ người dùng)
-  │    { srt_content, video_url }             │
+  │◄── 3. Phát ACTION_REQUIRED (80%) ─────────┤ (Tạm dừng chờ người dùng hiệu đính)
+  │    { action: "EDIT_SCRIPT", srt_content } │
   │                                           │
-  │    (Người dùng xem preview & chỉnh sửa)   │
-  │                                           │
-  │─── [Tuỳ chọn: Gửi CANCEL] ───────────────►│ ──► Dừng khẩn cấp proc.kill()
+  │─── [Tuỳ chọn: Gửi { "action": "CANCEL" }]►│ ──► Dừng ngay + proc.kill()
   │◄── Phát CANCELLED ────────────────────────┤
   │                                           │
   ├─── 4. Gửi RESUME_WITH_SCRIPT ────────────►│
   │    { edited_srt, sub_style }              │
-  │                                           ├─── Nhúng phụ đề bằng FFmpeg
-  │◄── 5. Phát PROGRESS (80% - 95%) ──────────┤    (kèm realtime FPS, Speed, ETA)
+  │                                           ├─── FFmpeg Burn Hardsub (80% -> 99%)
+  │◄── 5. Phát PROGRESS (80% -> 99%) ─────────┤    (render_percent, speed, fps, eta_seconds)
   │                                           │
-  │◄── 6. Phát SUCCESS (final_video.mp4) ─────┤
-  │                                           ▼
+  │◄── 6. Phát SUCCESS (100%) ────────────────┤
+  │    { video_url, files, relative_paths }   ▼
 ```
-
----
 
 ### 2.1. Thông Điệp từ Client gửi lên Server
 
 #### A. Khởi tạo quy trình (Init)
 ```json
-{
-  "task_id": "task_a1b2c3d4"
-}
+{ "task_id": "task_a1b2c3d4" }
 ```
 
 #### B. Xác nhận & Nhúng Phụ Đề (Resume With Script)
 ```json
 {
   "action": "RESUME_WITH_SCRIPT",
-  "edited_srt": "1\n00:00:00,000 --> 00:00:01,280\nTên tôi là YT\n\n...",
+  "edited_srt": "1\n00:00:00,000 --> 00:00:01,200\nTên tôi là YT\n\n...",
   "sub_style": {
     "color_bgr": "&H0000FFFF&",
     "font_size": 20,
-    "margin_v": 140
+    "margin_v": 86,
+    "font_name": "Arial Black",
+    "play_res_y": 1080
   }
 }
 ```
 
 #### C. Hủy tác vụ đang chạy (Cancel)
 ```json
-{
-  "action": "CANCEL"
-}
+{ "action": "CANCEL" }
 ```
-
----
 
 ### 2.2. Thông Điệp từ Server phát xuống Client
 
-#### A. Tiến độ chi tiết theo thời gian thực (PROGRESS)
-```json
-{
-  "status": "PROGRESS",
-  "percent": 84,
-  "message": "Đang nhúng phụ đề vào video...",
-  "metrics": {
-    "fps": 164.5,
-    "speed": "3.8x",
-    "out_time": "00:00:45.20",
-    "total_duration": 60.0,
-    "eta_sec": 4
-  },
-  "quote": "Đây là câu phụ đề AI vừa nhận diện được..."
-}
-```
+#### A. Tiến độ chi tiết theo thời gian thực (`PROGRESS`)
+Có 4 giá trị `step`: `"EXTRACT_AUDIO"` (5%), `"TRANSCRIBE"` (15–59%), `"TRANSLATE"` (60–79%), `"BURN_SUB"` (80–99%).
 
-#### B. Hủy thành công (CANCELLED)
+- **Ví dụ khi đang `TRANSCRIBE`**:
+  ```json
+  {
+    "status": "PROGRESS",
+    "percent": 33,
+    "step": "TRANSCRIBE",
+    "message": "[Whisper AI] Đang nhận diện: 00:18 / 00:45 (40%)",
+    "live_text": "Tôi nghĩ món này rất ngon...",
+    "metrics": {
+      "time": "00:18 / 00:45",
+      "current_sec": 18.2,
+      "total_sec": 45.0,
+      "ratio_percent": 40
+    }
+  }
+  ```
+- **Ví dụ khi đang `TRANSLATE`**:
+  ```json
+  {
+    "status": "PROGRESS",
+    "percent": 70,
+    "step": "TRANSLATE",
+    "message": "[Dịch thuật AI] Đang dịch câu 45/86 (52%)...",
+    "metrics": {
+      "completed_cues": 45,
+      "total_cues": 86,
+      "ratio_percent": 52
+    }
+  }
+  ```
+- **Ví dụ khi đang `BURN_SUB`**:
+  ```json
+  {
+    "status": "PROGRESS",
+    "percent": 89,
+    "step": "BURN_SUB",
+    "message": "[FFmpeg] Đang nhúng phụ đề: 48% (164.5 FPS • Tốc độ 3.8x) • Còn lại ~4s",
+    "metrics": {
+      "render_percent": 48,
+      "speed": "3.8x",
+      "fps": "164.5",
+      "eta_seconds": 4.0
+    }
+  }
+  ```
+
+#### B. Hủy thành công (`CANCELLED`)
 ```json
 {
   "status": "CANCELLED",
@@ -459,24 +545,44 @@ Client                                      Server
 }
 ```
 
-#### C. Yêu cầu duyệt kịch bản (ACTION_REQUIRED)
+#### C. Yêu cầu duyệt kịch bản (`ACTION_REQUIRED`)
 ```json
 {
   "status": "ACTION_REQUIRED",
+  "action": "EDIT_SCRIPT",
   "task_id": "task_a1b2c3d4",
-  "srt_content": "1\n00:00:00,000 --> 00:00:01,280\nTên tôi là YT\n\n...",
+  "srt_content": "1\n00:00:00,000 --> 00:00:01,200\nTên tôi là YT\n\n...",
   "video_url": "/outputs/task_a1b2c3d4/video_goc.mp4",
+  "duration": 45.0,
   "message": "Kịch bản phụ đề tiếng Việt đã sẵn sàng! Bạn có thể xem trước video và tùy chỉnh phụ đề trực tiếp."
 }
 ```
 
-#### C. Hoàn tất tác vụ (SUCCESS)
+#### D. Hoàn tất tác vụ (`SUCCESS`)
 ```json
 {
   "status": "SUCCESS",
   "task_id": "task_a1b2c3d4",
-  "video_url": "/outputs/task_a1b2c3d4/final_video.mp4",
   "output_dir": "D:\\DVRT\\outputs\\task_a1b2c3d4",
-  "message": "Hoàn tất nhúng phụ đề vào video!"
+  "files": {
+    "video_goc": "D:\\DVRT\\outputs\\task_a1b2c3d4\\video_goc.mp4",
+    "sub_viet": "D:\\DVRT\\outputs\\task_a1b2c3d4\\sub_viet.srt",
+    "final_video": "D:\\DVRT\\outputs\\task_a1b2c3d4\\final_video.mp4"
+  },
+  "relative_paths": {
+    "final_video": "/outputs/task_a1b2c3d4/final_video.mp4",
+    "video": "/outputs/task_a1b2c3d4/video_goc.mp4",
+    "sub_viet": "/outputs/task_a1b2c3d4/sub_viet.srt"
+  },
+  "video_url": "/outputs/task_a1b2c3d4/final_video.mp4",
+  "message": "Nhúng phụ đề vào video hoàn tất thành công! Đã giữ nguyên 100% âm thanh gốc."
 }
+```
+
+#### E. Thông báo lỗi & cảnh báo (`ERROR` / `WARNING`)
+```json
+{ "status": "ERROR", "message": "Mô tả chi tiết lỗi xử lý..." }
+```
+```json
+{ "status": "WARNING", "message": "Hành động không xác định: ..." }
 ```

@@ -11,7 +11,7 @@ assignees: ''
 Mô tả ngắn gọn và rõ ràng về sự cố bạn gặp phải.
 
 **Các bước tái hiện lỗi:**
-1. Mở ứng dụng tại `http://localhost:8000`
+1. Khởi chạy ứng dụng SubFlow AI Desktop (`SubFlowAI.exe` / `main_desktop.py`) hoặc mở Web Mode tại `http://localhost:8000`
 2. Tải lên video...
 3. Nhấp vào...
 4. Thấy lỗi xuất hiện

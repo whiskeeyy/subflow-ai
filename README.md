@@ -6,12 +6,12 @@
 ![Python Version](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688?style=for-the-badge&logo=fastapi)
 ![FFmpeg](https://img.shields.io/badge/FFmpeg-Hardware%20Accelerated-green?style=for-the-badge&logo=ffmpeg)
-![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-slate?style=for-the-badge)
 
-**Studio tự động hóa bóc tách phụ đề, chuyển ngữ và nhúng Hardsub video 1-Click**  
+**Ứng dụng Desktop Windows tự động hóa bóc tách phụ đề ngoại tuyến, chuyển ngữ & nhúng Hardsub video 1-Click**  
 *Tích hợp trình xem trước tương tác Video & Phụ đề thời gian thực (Real-time Live Sync Preview)*
 
-[Tổng Quan](#-tổng-quan) • [Tính Năng](#-tính-năng-nổi-bật) • [Kiến Trúc](#-kiến-trúc-hệ-thống) • [Cài Đặt](#-hướng-dẫn-cài-đặt) • [Quy Trình](#-quy-trình-vận-hành-human-in-the-loop) • [Tài Liệu Kỹ Thuật](#-tài-liệu-bổ-sung)
+[Tổng Quan](#-tổng-quan) • [Tính Năng](#-tính-năng-nổi-bật) • [Kiến Trúc](#-kiến-trúc-hệ-thống) • [Cài Đặt](#-hướng-dẫn-cài-đặt) • [Quy Trình](#-quy-trình-vận-hành-human-in-the-loop) • [Tài Liệu](#-hệ-thống-tài-liệu-dự-án)
 
 </div>
 
@@ -19,26 +19,25 @@
 
 ## 🌟 Tổng Quan
 
-**SubFlow AI** là giải pháp phần mềm Desktop / Web cục bộ cao cấp, được thiết kế chuyên biệt cho các Content Creator, Video Editor và Publisher trên các nền tảng video ngắn (**TikTok, Douyin, Facebook Reels, YouTube Shorts**).
+**SubFlow AI** là phần mềm Desktop cục bộ (hỗ trợ cả chế độ Web dev) được thiết kế chuyên biệt cho Content Creator, Video Editor và Publisher sản xuất video ngắn (**TikTok, Douyin, Facebook Reels, YouTube Shorts**).
 
-Hệ thống loại bỏ hoàn toàn quy trình thủ công phức tạp (phải mở qua 4-5 công cụ rời rạc từ bóc sub $\rightarrow$ Google Dịch $\rightarrow$ canh chỉnh timestamp $\rightarrow$ CapCut/Premiere để burn sub). **SubFlow AI** tự động hóa 100% từ khâu trích xuất âm thanh, bóc phụ đề bằng AI cục bộ, dịch thuật bảo toàn mốc thời gian, cho phép xem trước trực tiếp trên video và xuất bản video hoàn chỉnh chỉ với 1 cú nhấp chuột.
+Hệ thống hợp nhất toàn bộ quy trình bóc phụ đề $\rightarrow$ dịch sang tiếng Việt $\rightarrow$ kiểm duyệt & căn chỉnh thời gian $\rightarrow$ xuất bản Hardsub/Softsub vào **một giao diện Studio duy nhất**, giúp bạn xem trước phụ đề nhảy theo từng khung hình và giữ nguyên 100% âm thanh gốc của video (`-c:a copy`).
 
 ---
 
 ## ⚡ Tính Năng Nổi Bật
 
-| Tính năng | Chi tiết kỹ thuật | Lợi ích |
+| Tính năng | Chi tiết kỹ thuật thực tế | Lợi ích |
 | :--- | :--- | :--- |
-| **Bóc Sub Cục Bộ (Local STT)** | Sử dụng `faster-whisper` (`base`/`tiny`, lượng tử hóa `int8` CPU & tự động phục hồi CUDA). | **100% Miễn phí**, bảo mật tuyệt đối, không tốn chi phí API và không giới hạn độ dài video. |
-| **Dịch Thuật Bảo Toàn Timestamp** | Google Translate Engine đa luồng (`ThreadPoolExecutor`). | Tốc độ dịch chỉ **1-2 giây**, bảo toàn 100% mốc thời gian millisecond `00:00:00,000`, không bao giờ lệch câu. |
-| **Tự Động Thích Ứng Phần Cứng** | Tự động phân tách: Render GPU `h264_nvenc` + AI CPU `int8` (hoặc CPU thuần `libx264 veryfast` trên máy yếu). | Tối ưu 100% tài nguyên, máy không card rời vẫn chạy mượt mà, máy có GPU xuất video siêu tốc. |
-| **Thực Thi Êm Ái (Zero CMD Popup)** | Toàn bộ tiến trình gọi hệ thống đều chạy ngầm với cờ `CREATE_NO_WINDOW`. | Trải nghiệm đồ họa Studio chuyên nghiệp, **không còn bất kỳ cửa sổ CMD đen nào nhấp nháy**. |
-| **Interactive Live Subtitle Preview** | Video Player HTML5 đồng bộ trực tiếp với parser SRT client-side qua sự kiện `timeupdate`. | Cho phép xem trước chính xác phụ đề nhảy theo giây trên video trước khi bấm nhúng. |
-| **Bộ Thẻ Biên Tập Tương Tác (Cue Cards)** | Thẻ câu tương tác: `➕ Thêm` (tự tính gap & tịnh tiến câu), `➕ Thêm ở đầu`, `✂️ Tách`, `🔗 Gộp`, `🗑️ Xóa`. | Tự động nhảy mốc và **tạm dừng video (pause)** để soi khẩu hình; sửa thời gian trực tiếp `↑`/`↓` (`±0.1s`). |
-| **Đo Lường & Hủy Tác Vụ Tức Thì** | Stream thời gian thực: FPS, Speed `3.2x`, ETA, ticker trích dẫn câu thoại live; nút `[✕ Hủy bỏ]` & `[🔄 Đặt lại]`. | Người dùng nắm toàn quyền kiểm soát, hủy khẩn cấp giải phóng CPU/GPU ngay lập tức nếu cần. |
-| **Hàng Đợi & Nhúng Độc Lập (Non-blocking)** | Render FFmpeg chạy bất đồng bộ với cơ chế khóa `asyncio.Lock` chống xung đột phần cứng. | **Không bao giờ làm nghẽn Editor**: có thể chuyển sang duyệt video khác trong khi video trước đang được nhúng. |
-| **Hộp Thoại Studio Dark-Theme** | Thay thế 100% `alert()`/`confirm()` bằng Studio Modal (gợi ý khắc phục + chi tiết kỹ thuật) và Toasts nổi. | Giao diện hiện đại, chuyên nghiệp, không làm đơ trình duyệt. |
-| **Thanh Điều Hướng & Cài Đặt Desktop** | Desktop Navbar (chuyển tab: Video đơn lẻ / Hàng đợi / Lịch sử) + Trung tâm Cài đặt 6 Tabs. | Tùy biến toàn bộ: chọn thư mục xuất Windows Explorer, nạp/xóa mô hình AI, phông chữ, cỡ chữ, lề đáy. |
+| **Bóc Sub Ngoại Tuyến (Local STT)** | `faster-whisper` (`tiny`/`base`/`small`/`medium`) nạp từ `%APPDATA%\SubFlowAI\models\`, tự fallback `CUDA` $\rightarrow$ `CPU int8` khi thiếu `cublas64_12.dll`. | **100% Miễn phí**, chạy cục bộ không cần API Key, tự động phục hồi khi không có GPU. |
+| **First-Run Onboarding Wizard** | Tự động bật khi chưa có model, tải từ HuggingFace (fallback `hf-mirror.com`), hỗ trợ HTTP `Range` resume. | Người dùng mới cài đặt xong có thể tải model `Base (~145 MB)` ngay trong app. |
+| **Dịch Thuật Chống Chặn (3 Tầng)** | **Bracket-Tagged Batching** (25 câu/lô đánh số `[idx]`) + hậu kiểm `has_cjk()` + fallback `clients5` $\rightarrow$ `GTX` $\rightarrow$ `MyMemory` (và tùy chọn OpenAI `gpt-4o-mini`). | Tránh lỗi `HTTP 429` của Google, bảo toàn 100% timestamp và thứ tự câu. |
+| **Tự Động Thích Ứng Phần Cứng** | Tự động phân tách: Render GPU `h264_nvenc` + AI CPU `int8` (hoặc CPU thuần `libx264 veryfast`). | Máy không card rời vẫn chạy ổn định; máy có GPU xuất video siêu tốc. |
+| **Thực Thi Êm Ái (Zero CMD Popup)** | Mọi lời gọi `ffmpeg`, `ffprobe`, `nvidia-smi` dùng cờ `CREATE_NO_WINDOW`. | Không còn cửa sổ dòng lệnh đen nhấp nháy trên Windows. |
+| **Interactive Live Subtitle Preview** | Video Player HTML5 đồng bộ với parser SRT qua `timeupdate`; tự nhận khung hình dọc `9:16` / ngang `16:9`. | Xem trước chuẩn xác cỡ chữ, màu sắc, vị trí `%` trước khi bấm nhúng. |
+| **Bộ Thẻ Biên Tập (Cue Cards)** | `➕ Thêm` (tự lấp gap & tịnh tiến câu), `➕ Thêm ở đầu`, `✂️ Tách`, `🔗 Gộp`, `🗑️ Xóa`, chỉnh time `↑`/`↓` (`±0.1s`), Raw SRT & tải `.SRT`/`.VTT`. | Click thẻ nhảy mốc và **tạm dừng video** để soi khẩu hình chuẩn xác. |
+| **Đo Lường & Hủy Tác Vụ Tức Thì** | Live metrics (FPS, Speed, ETA, quote thoại trực tiếp); nút `[✕ Hủy bỏ]` dừng ngầm & `proc.kill()` ngay lập tức. | Kiểm soát tiến trình theo thời gian thực, giải phóng CPU/GPU tức thì. |
+| **Hàng Đợi & Lịch Sử Dự Án** | `BatchManager` xử lý nền + `History Drawer` lưu tối đa 50 dự án gần nhất + `Settings Center` 6 Tabs. | Xử lý nhiều video nối tiếp nhau và mở lại dự án cũ để chỉnh sửa nhanh. |
 
 ---
 
@@ -46,37 +45,31 @@ Hệ thống loại bỏ hoàn toàn quy trình thủ công phức tạp (phải
 
 ```mermaid
 flowchart TD
-    subgraph Client ["Frontend (Vanilla JS Modules + Tailwind CSS)"]
-        UI_Upload["Tải lên MP4 (Đơn lẻ hoặc Hàng loạt)"]
-        UI_Queue["Hàng đợi tác vụ (Status trực quan)"]
+    subgraph Client ["Presentation Layer (PyWebView Desktop + ES6 Modules)"]
+        UI_Upload["Tai len Video (Don le hoac Hang loat)"]
         UI_Preview["Live Preview: Video Player + Subtitle Overlay"]
-        UI_Editor["Bộ thẻ Interactive Cue Cards (Sửa time, Thêm, Tách, Gộp, Xóa)"]
-        UI_Confirm["Xác nhận & Nhúng Phụ Đề"]
-        UI_Result["Trình phát Video Hoàn Chỉnh + Download"]
+        UI_Editor["Interactive Cue Cards (Sua time, Them, Tach, Gop, Xoa)"]
+        UI_Result["Video Thanh Pham + Tai .SRT/.VTT + Mo thu muc"]
     end
 
-    subgraph Server ["Backend (FastAPI + Async Batch Manager)"]
+    subgraph Server ["Backend Layer (FastAPI v2.1.0)"]
         API_Upload["POST /api/upload & /api/batch/upload"]
-        BM["BatchManager (Hàng đợi ngầm & Render Lock)"]
-        WF["SubFlow State Machine (VideoRepurposePipeline)"]
+        WS["WebSocket /ws/process (2-Phase + Cancel)"]
+        BM["BatchManager (asyncio.Queue + _render_lock)"]
     end
 
-    subgraph Tasks ["Core Processing Tasks"]
-        T_Extract["extract_task.py (FFmpeg trích xuất audio)"]
-        T_STT["transcribe_task.py (faster-whisper STT)"]
-        T_Trans["translate_task.py (Google Engine zh -> vi)"]
-        T_Burn["merge_task.py (FFmpeg Burn Sub + -c:a copy)"]
+    subgraph Tasks ["Core Tasks Layer"]
+        T_Extract["extract_task.py (FFmpeg 16kHz Mono MP3)"]
+        T_STT["transcribe_task.py (faster-whisper + CUDA->CPU Fallback)"]
+        T_Trans["translate_task.py (Bracket Batch 25 cues + 3-Tier Fallback)"]
+        T_Burn["merge_task.py (FFmpeg Hardsub ASS + -c:a copy)"]
     end
 
-    UI_Upload --> API_Upload --> BM
-    BM --> WF
-    WF --> T_Extract --> T_STT --> T_Trans
-    T_Trans -- "Sẵn sàng duyệt (srt + video_url)" --> UI_Queue
-    UI_Queue -- "Chọn duyệt" --> UI_Preview & UI_Editor
-    UI_Editor --> UI_Confirm
-    UI_Confirm -- "Gửi lệnh nhúng (Non-blocking)" --> BM
-    BM --> T_Burn
-    T_Burn -- "Hoàn thành (final_video.mp4)" --> UI_Result & UI_Queue
+    UI_Upload --> API_Upload --> WS & BM
+    WS & BM --> T_Extract --> T_STT --> T_Trans
+    T_Trans -- "80% ACTION_REQUIRED" --> UI_Preview & UI_Editor
+    UI_Editor -- "RESUME_WITH_SCRIPT / Re-render" --> T_Burn
+    T_Burn -- "100% final_video.mp4" --> UI_Result
 ```
 
 ---
@@ -86,41 +79,47 @@ flowchart TD
 ```text
 d:\DVRT/
 ├── backend/
-│   ├── app.py                  # Entry server FastAPI, Static Mount & WebSocket Router
-│   ├── config.py               # Biến môi trường & cấu hình đường dẫn thư mục
-│   ├── batch_manager.py        # Hàng đợi tác vụ ngầm & quản lý render hàng loạt (Batch Queue)
-│   ├── history_store.py        # Lưu trữ và truy xuất lịch sử dự án (outputs/history.json)
-│   ├── tasks/                  # Các module xử lý tác vụ độc lập
-│   │   ├── extract_task.py     # Trích xuất luồng audio gốc bằng FFmpeg
-│   │   ├── transcribe_task.py  # faster-whisper STT cục bộ, chuẩn hóa SRT millisecond
-│   │   ├── translate_task.py   # Dịch thuật phụ đề đa luồng bảo toàn timestamp
-│   │   └── merge_task.py       # Burn phụ đề chuẩn ASS, escape Windows path & GPU encode
+│   ├── app.py                  # FastAPI v2.1.0 entrypoint, REST APIs, WebSocket & Static Mounts
+│   ├── config.py               # Resolver đường dẫn dev/PyInstaller & tự thêm ffmpeg_bin vào PATH
+│   ├── settings_manager.py     # Quản lý %APPDATA%\SubFlowAI\settings.json & chẩn đoán GPU/cuBLAS
+│   ├── model_downloader.py     # Tải model Whisper offline (HuggingFace/hf-mirror, Range resume)
+│   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue) & khóa render (_render_lock)
+│   ├── history_store.py        # Lưu trữ lịch sử dự án (history.json, tối đa 50 dự án)
+│   ├── tasks/
+│   │   ├── extract_task.py     # Trích xuất âm thanh MP3 16kHz bằng FFmpeg
+│   │   ├── transcribe_task.py  # faster-whisper STT cục bộ, runtime CUDA->CPU fallback
+│   │   ├── translate_task.py   # Dịch thuật Bracket-Tagged Batching + MyMemory/OpenAI fallback
+│   │   └── merge_task.py       # Burn hardsub ASS, escape đường dẫn Windows & NVENC/libx264
 │   └── workflows/
-│       └── video_pipeline.py   # State Machine (Phase 1, Auto-Clean tạm thời, Phase 2)
-├── frontend/                   # Kiến trúc Multi-file ES Modules (Không cần build step)
-│   ├── index.html              # Shell HTML chính, Header Logo SVG, Dropzone & Queue
-│   ├── css/
-│   │   └── app.css             # Thanh cuộn tùy chỉnh & CSS cho Project History Drawer
-│   ├── assets/
-│   │   └── logo.svg            # Logo vector cá nhân hóa SubFlow AI
+│       └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2)
+├── frontend/
+│   ├── index.html              # Shell HTML chính, Navbar, Single/Batch Workspaces, Settings & Modals
+│   ├── css/app.css             # Custom scrollbar, History Drawer & Modal animations
+│   ├── assets/                 # logo.svg, logo.png, logo.ico
 │   └── js/
-│       ├── app.js              # Entry script chính, điều phối luồng và sự kiện DOM
-│       ├── utils.js            # Trợ hàm parse/serialize SRT, VTT, đổi màu ASS BGR
-│       ├── player.js           # Quản lý trình phát video & đồng bộ subtitle overlay WYSIWYG
-│       ├── editor.js           # Bộ thẻ phụ đề Interactive Cue Cards, Tách/Gộp/Export
-│       ├── pipeline.js         # WebSocket hai chiều & giao tiếp REST Phase 1/Phase 2
-│       ├── history.js          # Project History Drawer (trượt từ phải sang)
-│       └── batch.js            # Hàng đợi kéo thả nhiều video & render hàng loạt
-├── ffmpeg_bin/                 # Thư mục chứa FFmpeg/FFprobe bundled cho bản Desktop .EXE
-├── outputs/                    # Thư mục lưu trữ thành phẩm & history.json
-├── docs/                       # Tài liệu kiến trúc & đặc tả API chi tiết
-├── main_desktop.py             # Entrypoint khởi chạy ứng dụng Desktop cục bộ
-├── SubFlowAI.spec              # Cấu hình PyInstaller đóng gói Desktop App kèm FFmpeg
-├── build_app.bat               # Script 1-Click đóng gói ứng dụng thành file SubFlowAI.exe
-├── run.bat                     # File chạy web app 1-click cho Windows Command Prompt
-├── run.ps1                     # File chạy web app cho Windows PowerShell
-├── requirements.txt            # Danh sách thư viện Python phụ thuộc
-└── README.md                   # Tài liệu hướng dẫn sử dụng chính
+│       ├── app.js              # Entry script, điều phối DOM & các workspace
+│       ├── pipeline.js         # WebSocket hai chiều, live metrics, Cancel & Re-render fallback
+│       ├── editor.js           # Interactive Cue Cards, Raw SRT & xuất .SRT/.VTT
+│       ├── player.js           # Đồng bộ Video Player & subtitle overlay WYSIWYG
+│       ├── batch.js            # Upload hàng loạt & theo dõi trạng thái hàng đợi
+│       ├── history.js          # Project History Drawer (trượt phải)
+│       ├── settings.js         # Settings Center 6 Tabs & quản lý model AI
+│       ├── wizard.js           # First-Run Onboarding Wizard tải model lần đầu
+│       ├── ui_dialog.js        # Studio Error/Confirm Modals & Toast notifications
+│       └── utils.js            # Parser/serializer SRT, WebVTT & chuyển đổi màu ASS BGR
+├── docs/                       # Toàn bộ tài liệu kiến trúc, scope, bảo mật, flow & API
+├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop .EXE
+├── outputs/                    # Thư mục đầu ra cục bộ mặc định trên môi trường dev
+├── main_desktop.py             # Entrypoint Desktop Native Window (PyWebView EdgeChromium)
+├── SubFlowAI.spec              # Cấu hình PyInstaller (--onedir windowed)
+├── installer.iss               # Kịch bản Inno Setup 6 tạo bộ cài SubFlowAI_Setup_v2.1.exe
+├── build_app.bat               # Script đóng gói 2 bước PyInstaller + Inno Setup
+├── run.bat / run.ps1           # Script khởi chạy Web Mode (uvicorn cổng 8000)
+├── requirements.txt            # Thư viện Python phụ thuộc
+├── .env.example                # Mẫu biến môi trường tùy chọn cho dev
+├── CONTRIBUTING.md             # Hướng dẫn đóng góp mã nguồn
+├── LICENSE                     # Giấy phép MIT License
+└── README.md                   # Tài liệu hướng dẫn chính
 ```
 
 ---
@@ -128,150 +127,73 @@ d:\DVRT/
 ## 🛠️ Hướng Dẫn Cài Đặt
 
 ### 1. Yêu Cầu Tiên Quyết
-- **Hệ điều hành**: Windows 10/11, macOS, hoặc Linux.
-- **Python**: Phiên bản `>= 3.10` (Khuyên dùng Python 3.11).
-- **FFmpeg**: Đã được cài đặt và thêm vào biến môi trường hệ thống (`PATH`).
+- **Chế độ Desktop Native (`main_desktop.py` / `.exe`)**: **Windows 10/11 (64-bit)** có sẵn **Microsoft Edge WebView2 Runtime** (ứng dụng tự kiểm tra khi khởi chạy).
+- **Chế độ Web Browser (`uvicorn`)**: Windows 10/11, macOS, hoặc Linux.
+- **Python**: Phiên bản `>= 3.10` (khuyên dùng Python 3.11).
+- **FFmpeg**: Có sẵn trong `ffmpeg_bin/` hoặc trong biến môi trường `PATH` (`winget install Gyan.FFmpeg`).
 
-> [!TIP]
-> **Cài đặt FFmpeg nhanh trên Windows bằng WinGet:**
-> ```powershell
-> winget install Gyan.FFmpeg
-> ```
-> Kiểm tra sau khi cài: `ffmpeg -version` và `ffprobe -version`.
-
----
-
-### 2. Thiết Lập Môi Trường Ảo & Cài Đặt Thư Viện
-
-1. Mở PowerShell hoặc Terminal tại thư mục dự án:
-   ```powershell
-   cd d:\DVRT
-   ```
-
-2. Tạo môi trường ảo Python:
-   ```powershell
-   python -m venv venv
-   ```
-
-3. Kích hoạt môi trường ảo:
-   ```powershell
-   # Trên Windows PowerShell:
-   .\venv\Scripts\Activate.ps1
-
-   # Trên Windows CMD:
-   .\venv\Scripts\activate.bat
-   ```
-
-4. Cài đặt các gói phụ thuộc:
-   ```powershell
-   pip install -r requirements.txt
-   ```
+### 2. Thiết Lập Môi Trường & Thư Viện
+```powershell
+cd d:\DVRT
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
 
 ---
 
 ## 🚀 Khởi Chạy Ứng Dụng
 
-Bạn có thể khởi chạy ứng dụng theo 2 chế độ:
-
 ### Chế độ 1: Ứng Dụng Desktop Cục Bộ (Native Window — Khuyên Dùng)
-Khởi chạy cửa sổ phần mềm độc lập chuẩn Studio (sử dụng Edge Chromium / PyWebView):
 ```powershell
 .\venv\Scripts\python.exe main_desktop.py
 ```
-*Tự động quét cổng mạng khả dụng (`8000–8999`), khởi động máy chủ ngầm và mở ngay cửa sổ ứng dụng.*
+*Hệ thống tự xin hệ điều hành cấp một cổng loopback trống (`127.0.0.1:0`), khởi chạy FastAPI trên luồng nền và mở ngay cửa sổ ứng dụng PyWebView (`1420x920`).*
 
-### Chế độ 2: Trình Duyệt Web (Browser Mode)
-- **1-Click Windows**: Nhấp đúp vào tệp **`run.bat`**.
-- **PowerShell Launcher**: `.\run.ps1`
+### Chế độ 2: Trình Duyệt Web (Dev / Đa nền tảng)
+- **Windows CMD**: Nhấp đúp `run.bat`
+- **PowerShell**: `.\run.ps1`
 - **Lệnh trực tiếp**:
   ```powershell
   .\venv\Scripts\uvicorn.exe backend.app:app --host 0.0.0.0 --port 8000 --reload
   ```
-  Sau khi khởi động, truy cập trình duyệt tại: 👉 **`http://localhost:8000`**
+  Truy cập trình duyệt tại: `http://localhost:8000`
 
 ---
 
-## 🔄 Quy Trình Vận Hành (Human-in-the-Loop Pipeline)
+## 🔄 Quy Trình Vận Hành (Human-in-the-Loop)
 
-### 1. Bóc Tách & Dịch Thuật Tự Động
-1. **Tải video lên**: Kéo thả tệp video `.mp4` vào khung upload và bấm **"Bắt đầu chuyển đổi & bóc phụ đề"** (hoặc chọn nhiều video để đưa vào hàng đợi).
-2. **Trích xuất Audio (20%)**: FFmpeg bóc tách luồng âm thanh gốc thành `audio_goc.mp3`.
-3. **Bóc phụ đề AI (50%)**: `faster-whisper` nhận dạng giọng nói tiếng Trung và xuất ra file phụ đề chuẩn SRT `sub_chinese.srt` kèm mốc thời gian chính xác đến millisecond.
-4. **Dịch tiếng Việt (75%)**: Hệ thống phân tách từng block SRT, dịch phần văn bản sang tiếng Việt và ghép lại đúng mốc thời gian vào `sub_viet_raw.srt`.
-5. **Kích hoạt Live Preview**: Server phát sự kiện WebSocket `ACTION_REQUIRED` kèm URL video gốc và nội dung SRT.
-
-### 2. Xem Trước Tương Tác & Hiệu Đính Phụ Đề (Interactive Cue Cards)
-1. **Interactive Preview Player**:
-   - Trình phát video bên trái tự động nạp video gốc.
-   - Khi bấm **Play**, phụ đề tương ứng với giây hiện tại sẽ tự động hiển thị mượt mà trên khung video (`#subOverlay`).
-   - **Click vào thẻ bất kỳ**: Video nhảy đến thời gian đầu câu và **tự động TẠM DỪNG (PAUSE)** để soi khung hình / khẩu hình.
-2. **Bộ thẻ phụ đề thông minh**:
-   - **`➕ Thêm`**: Chèn câu rỗng ngay sau câu đang chọn (tự động lấp khoảng trống hoặc tịnh tiến các câu sau để tránh đè thời gian; tự động focus con trỏ văn bản).
-   - **`➕ Thêm ở đầu`**: Thêm một câu rỗng trước câu #1 (tại `00:00.000`).
-   - **`✂️ Tách` & `🔗 Gộp`**: Chia đôi một câu dài hoặc gộp 2 câu liền kề.
-   - **`🗑️ Xóa`**: Loại bỏ câu phụ đề thừa.
-   - **Sửa thời gian trực tiếp**: Nhập số hoặc bấm phím `↑`/`↓` để tăng/giảm nhanh `±0.1s`.
-3. **Tùy biến Style**:
-   - **Màu chữ**: Chọn màu sắc (mặc định Vàng Neon `#FFFF00` chuẩn phong cách video viral).
-   - **Cỡ chữ**: Thanh kéo từ `14px` đến `32px` (mặc định `20px`).
-   - **Lề đáy (MarginV)**: Thanh kéo từ `40px` đến `260px` (mặc định `140px` - vị trí tối ưu trên TikTok/Reels để không bị che bởi thanh mô tả và âm nhạc).
-4. **Xác nhận & Nhúng**: Nhấn nút **"🎬 Xác nhận & Nhúng phụ đề vào Video"**.
-5. **Nhúng Độc Lập & Không Chặn (Non-blocking)**:
-   - FFmpeg nhúng phụ đề trong nền với GPU `h264_nvenc` hoặc CPU `libx264`.
-   - Luồng âm thanh gốc được sao chép nguyên bản (`-c:a copy`), bảo toàn 100% chất lượng âm thanh.
-   - **Không làm nghẽn Editor**: Bạn có thể chuyển sang duyệt video khác trong hàng đợi ngay lập tức trong khi video trước đang được nhúng.
+1. **Bóc Tách & Dịch Tự Động (Phase 1)**:
+   - Tải video lên $\rightarrow$ Tách âm thanh (`5%`) $\rightarrow$ Bóc phụ đề AI cục bộ (`15%–59%`) $\rightarrow$ Dịch sang tiếng Việt theo lô (`60%–79%`) $\rightarrow$ Dừng ở `80%` (`ACTION_REQUIRED`).
+2. **Xem Trước & Hiệu Đính (Interactive Cue Cards)**:
+   - Click vào thẻ câu để nhảy video và tự tạm dừng; chỉnh thời gian `±0.1s` bằng phím `↑`/`↓`; sử dụng `➕ Thêm`, `✂️ Tách`, `🔗 Gộp`, `🗑️ Xóa`, hoặc chuyển sang Raw SRT.
+   - Tùy biến hiển thị WYSIWYG: **Màu chữ** (mặc định `#FFFF00`), **Cỡ chữ** (`14px–36px`, mặc định `20px`), **Lề đáy** (`4%–35%`, mặc định `8%`).
+   - Có thể tải ngay phụ đề mềm `.SRT` / `.VTT` hoặc bấm **"🎬 Xác nhận & Nhúng phụ đề vào Video"**.
+3. **Nhúng Hardsub & Xuất Bản (Phase 2: `80%–99%` $\rightarrow$ `100%`)**:
+   - FFmpeg burn phụ đề giữ nguyên 100% âm thanh gốc (`-c:a copy`), hiển thị FPS/Speed/ETA thực tế và cho phép **"↩ Quay lại chỉnh sửa"** để nhúng lại ngay lập tức.
 
 ---
 
-## 📦 Đóng Gói Thành Ứng Dụng Desktop (.EXE)
+## 📦 Đóng Gói Thành Ứng Dụng Desktop Windows
 
-SubFlow AI có thể được đóng gói thành một file ứng dụng Windows độc lập (Desktop Application) chạy trực tiếp mà không cần cài đặt Python:
-
-- **1-Click Build:** Nhấp đúp vào file **`build_app.bat`** tại thư mục gốc.
-- **Tự động đóng gói kèm FFmpeg:** Bộ giải mã FFmpeg và toàn bộ mã nguồn frontend/backend được nén sẵn trong thư mục `ffmpeg_bin/`, người dùng không cần cài thêm bất kỳ công cụ nào.
-- **Khởi chạy ứng dụng:** Sau khi build xong, mở file tại:
-  ```text
-  dist\SubFlowAI\SubFlowAI.exe
-  ```
-  Ứng dụng sẽ tự động kích hoạt server và mở trình duyệt mặc định trên máy tính của bạn.
+- **Đóng gói tự động**: Chạy `build_app.bat` (gồm Bước 1: PyInstaller `SubFlowAI.spec` $\rightarrow$ `dist\SubFlowAI\SubFlowAI.exe`, và Bước 2: Inno Setup `installer.iss` $\rightarrow$ `dist_installer\SubFlowAI_Setup_v2.1.exe`).
+- **Hành vi bản `.EXE`**: Khi chạy `SubFlowAI.exe`, ứng dụng khởi chạy server cục bộ và **mở cửa sổ Desktop độc lập bằng Edge WebView2** (không mở trình duyệt web, không hiện cửa sổ CMD).
 
 ---
 
-## ⚡ Tính Năng Mở Rộng
+## 📚 Hệ Thống Tài Liệu Dự Án
 
-### 1. Hàng Đợi Xử Lý Hàng Loạt & Nhúng Độc Lập (Batch Queue & Non-blocking Render)
-- **Kéo thả 10–20 video:** Chọn cùng lúc nhiều tệp `.mp4` vào khung tải lên.
-- **Xử lý AI tuần tự:** Hệ thống xếp hàng tự động bóc tách & dịch thuật, bảo đảm không tràn RAM/GPU.
-- **Trạng thái chi tiết theo thời gian thực:**
-  - 🕒 `Chờ xếp hàng`
-  - ⚡ `Đang xử lý AI (XX%)`
-  - 📝 `Chờ duyệt kịch bản`
-  - ✏️ `Đang chỉnh sửa` (highlight viền xanh trên thẻ đang mở trong Editor)
-  - 🎬 `Đang nhúng phụ đề...` (FFmpeg đang xử lý độc lập)
-  - ✅ `Hoàn thành 100%` (nút `▶ Xem`, `📥 Tải` và `✏️ Sửa`)
-- **Duyệt kịch bản linh hoạt:** Nhấp vào từng video trong hàng đợi để mở bộ thẻ phụ đề và xem trước.
-- **Nhúng hàng loạt:** Bấm **"🎬 Nhúng hàng loạt"** để xuất bản tất cả video đã duyệt kịch bản.
-
-### 2. Thư Viện Dự Án / Lịch Sử (Project History Drawer)
-- Nhấp nút **"Lịch sử"** ở thanh điều hướng trên cùng để mở Drawer trượt ra từ bên phải.
-- Xem danh sách các video đã hoàn thành hoặc đang xử lý theo từng ngày (*Hôm nay, Hôm qua...*).
-- Hỗ trợ xem lại video thành phẩm hoặc nhấp **"✏ Chỉnh sửa"** để mở lại dự án và tinh chỉnh phụ đề bất kỳ lúc nào.
-
-### 3. Tự Động Dọn Dẹp (Auto-Clean)
-- Tự động xóa file âm thanh trung gian `audio_goc.mp3` ngay khi bóc tách text thành công.
-- Tiết kiệm dung lượng ổ đĩa tối đa khi xử lý số lượng lớn video.
+| Tài liệu | Nội dung trọng tâm |
+| :--- | :--- |
+| 🎯 [Phạm vi & MVP (`SCOPE_AND_MVP.md`)](docs/SCOPE_AND_MVP.md) | Định nghĩa bài toán, phạm vi MVP v2.1, tính năng đã cắt bỏ & lộ trình `v2.1.1` / `v2.2`. |
+| 🏗️ [Kiến trúc Phân lớp & Module (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md) | Sơ đồ 5 tầng, cấu trúc thư mục/module, FSM, engine dịch & cuBLAS fallback. |
+| 🛡️ [Phân quyền, Bảo mật & Cấu hình (`SECURITY_AND_CONFIG.md`)](docs/SECURITY_AND_CONFIG.md) | Đặc quyền Windows, bảo mật khóa API/đường dẫn, 3 chế độ môi trường & schema `settings.json`. |
+| 🧭 [User Flow & Wireframe (`USER_FLOW_AND_WIREFRAME.md`)](docs/USER_FLOW_AND_WIREFRAME.md) | 6 luồng người dùng Mermaid & wireframe giao diện các màn hình chính. |
+| 🔌 [Đặc tả API & WebSocket (`API_REFERENCE.md`)](docs/API_REFERENCE.md) | Tài liệu 16 REST endpoints & thông điệp WebSocket `/ws/process`. |
+| 🤝 [Hướng dẫn Đóng góp (`CONTRIBUTING.md`)](CONTRIBUTING.md) | Quy chuẩn Git branch, Conventional Commits & dựng môi trường dev. |
 
 ---
 
-## 📚 Tài Liệu Bổ Sung
+## 🛡️ Giấy Phép
 
-Để tìm hiểu sâu hơn về kiến trúc kỹ thuật và giao thức giao tiếp của dự án:
-- 📖 [Kiến Trúc Kỹ Thuật Chi Tiết (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
-- 🔌 [Đặc Tả Giao Thức API & WebSocket (API_REFERENCE.md)](docs/API_REFERENCE.md)
-
----
-
-## 🛡️ Giấy Phép & Bản Quyền
-
-Dự án được phát triển phục vụ mục đích tự động hóa sáng tạo nội dung cá nhân và tối ưu hóa quy trình làm việc cho Content Creator.
-Mọi bản quyền thuộc về **SubFlow AI Studio** © 2026.
+Phát hành theo giấy phép **MIT License** — xem chi tiết tại tệp [LICENSE](LICENSE). Copyright © 2026 **SubFlow AI Studio**.
