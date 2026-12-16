@@ -1,235 +1,218 @@
-# SubFlow AI — Kiến Trúc Kỹ Thuật (System Architecture)
+# SubFlow AI — Kiến Trúc Hệ Thống Phân Lớp & Cấu Trúc Module
 
-Tài liệu này mô tả chi tiết thiết kế kiến trúc kỹ thuật của hệ thống **SubFlow AI**, bao gồm máy trạng thái (State Machine), các module xử lý AI cục bộ, công cụ kết xuất FFmpeg, bộ thẻ biên tập phụ đề tương tác (Interactive Cue Cards) và kiến trúc hàng đợi xử lý non-blocking.
-
----
-
-## 1. Thiết Kế Tổng Thể (High-Level Architecture)
-
-SubFlow AI được xây dựng theo mô hình **Event-Driven Client-Server** kết hợp cơ chế tương tác **Human-in-the-Loop (HITL)** và **Non-blocking Background Rendering**:
-
-```
-[Người dùng tải video] ──> [Upload Endpoint / Batch Upload] ──> [Lưu outputs/task_<id>/video_goc.mp4]
-                                                                        │
-                                                                        ▼
-                                                            [Batch Queue / Pipeline Init]
-                                                                        │
-                                            ┌───────────────────────────┴───────────────────────────┐
-                                            ▼                                                       ▼
-                                  [Bóc tách & Dịch thuật]                                 [Xem trước & Nhúng phụ đề]
-                           • FFmpeg: Trích xuất audio                              • Bộ thẻ Interactive Cue Cards
-                           • faster-whisper: STT tiếng Trung                       • WYSIWYG Color / Size / Margin
-                           • Google Engine: Dịch tiếng Việt                         • Chỉnh sửa thời gian trực tiếp (↑/↓)
-                           • Sẵn sàng duyệt kịch bản                               • Gửi lệnh nhúng không chặn (Non-blocking)
-                                            │                                                       │
-                                            └────────────► [Giao diện Review] ──────────────────────┘
-                                                          • Video Player (Tự dừng khi chọn câu)
-                                                          • Hàng đợi đa nhiệm (Duyệt song song)
-```
+Tài liệu mô tả kiến trúc kỹ thuật thực tế của **SubFlow AI (v2.1 Desktop)** theo mô hình phân lớp 5 tầng, cấu trúc thư mục/module và cơ chế xử lý cốt lõi.
 
 ---
 
-## 2. Máy Trạng Thái (Pipeline State Machine)
+## 1. Kiến Trúc Phân Lớp (5-Layer Desktop Architecture)
 
-Vòng đời của một tác vụ trong `backend/workflows/video_pipeline.py` và `backend/batch_manager.py` tuân theo một chuỗi trạng thái hữu hạn (FSM):
+```mermaid
+flowchart TB
+    subgraph L1 ["Layer 1: Presentation & Native Desktop Shell"]
+        Shell["main_desktop.py (PyWebView EdgeChromium 1420x920 + WebView2 Registry Check)"]
+        UI["frontend/index.html + css/app.css"]
+        JS["9 ES6 Modules: app, pipeline, editor, player, batch, history, settings, wizard, ui_dialog"]
+        Shell --> UI --> JS
+    end
+
+    subgraph L2 ["Layer 2: Interface & Transport Layer (FastAPI v2.1.0)"]
+        REST["REST Endpoints (/api/upload, /api/batch/*, /api/settings*, /api/models*, /api/history, /api/re-render, /api/pipeline/cancel)"]
+        WS["WebSocket Duplex (/ws/process)"]
+        Static["Static Mounts (/outputs -> dynamic output_dir, / -> frontend/)"]
+    end
+
+    subgraph L3 ["Layer 3: Application & Orchestration Layer"]
+        FSM["VideoRepurposePipeline (2-Phase Human-in-the-Loop FSM + Instant Cancel)"]
+        BM["BatchManager (asyncio.Queue + asyncio.Lock _render_lock)"]
+        MD["ModelDownloader (HuggingFace / hf-mirror + HTTP Range Resume)"]
+        SM["SettingsManager (Atomic JSON + Hardware/cuBLAS Diagnostics)"]
+        HS["HistoryStore (outputs/history.json, tối đa 50 dự án)"]
+    end
+
+    subgraph L4 ["Layer 4: Domain Processing Tasks Layer"]
+        T1["extract_task.py (FFmpeg 16kHz Mono MP3 + CREATE_NO_WINDOW)"]
+        T2["transcribe_task.py (faster-whisper Lazy Cache + CUDA->CPU Runtime Fallback)"]
+        T3["translate_task.py (Bracket-Tagged Batch 25 cues + has_cjk + 3-Tier Fallback / OpenAI)"]
+        T4["merge_task.py (FFmpeg Hardsub ASS + -c:a copy + NVENC->libx264 Fallback)"]
+    end
+
+    subgraph L5 ["Layer 5: Infrastructure, Storage & External Services"]
+        AppData["%APPDATA%/SubFlowAI/ (settings.json + models/whisper-*)"]
+        DiskOut["outputs/task_<id>/ (video_goc.mp4, sub_chinese.srt, sub_viet_raw.srt, sub_viet.srt, final_video.mp4)"]
+        FFmpeg["Bundled ffmpeg_bin/ (ffmpeg.exe, ffprobe.exe)"]
+        Ext["External Endpoints (HuggingFace, hf-mirror, clients5.google, googleapis GTX, MyMemory, OpenAI)"]
+    end
+
+    JS -- "HTTP Fetch / WS JSON" --> REST & WS
+    REST --> BM & MD & SM & HS
+    WS --> FSM
+    FSM --> T1 & T2 & T3 & T4
+    BM --> T1 & T2 & T3 & T4
+    SM --> AppData
+    MD --> AppData & Ext
+    T1 & T4 --> FFmpeg & DiskOut
+    T2 --> AppData
+    T3 --> Ext
+```
+
+### Trách nhiệm từng lớp
+1. **Layer 1 — Presentation Layer**:
+   - `main_desktop.py` kiểm tra Microsoft Edge WebView2 Runtime qua Windows Registry, cấp phát cổng loopback ngẫu nhiên qua OS (`127.0.0.1:0`), khởi chạy FastAPI/Uvicorn trên daemon thread và mở cửa sổ desktop gốc (`1420x920`, tối thiểu `1024x700`).
+   - Frontend thuần Vanilla ES6 Modules (không cần bước build Node.js/Webpack) giao tiếp với backend qua `fetch` và `WebSocket`.
+2. **Layer 2 — Interface & Transport Layer**:
+   - `backend/app.py` (FastAPI `2.1.0`) điều phối toàn bộ REST endpoints, static stream video `/outputs`, và WebSocket `/ws/process` chạy đồng thời luồng xử lý + luồng lắng nghe tín hiệu `CANCEL`.
+3. **Layer 3 — Application & Orchestration Layer**:
+   - **State Machine (`VideoRepurposePipeline`)**: Quản lý vòng đời tác vụ đơn lẻ theo 2 pha với điểm dừng kiểm duyệt ở `80%`.
+   - **Hàng đợi (`BatchManager`)**: Tách biệt hàng đợi bóc tách/dịch (`asyncio.Queue`) với hàng đợi render (`asyncio.Lock` `_render_lock`) để không làm nghẽn trình duyệt khi đang xem/sửa video khác.
+   - **Cấu hình & Model (`SettingsManager`, `ModelDownloader`)**: Quản lý lưu trữ an toàn tại `%APPDATA%\SubFlowAI`.
+4. **Layer 4 — Domain Processing Tasks Layer**:
+   - Mỗi tác vụ (`extract`, `transcribe`, `translate`, `merge`) độc lập, nhận `progress_callback` và `cancel_check` để báo tiến độ chi tiết và ngắt tức thì.
+5. **Layer 5 — Infrastructure & External Services**:
+   - Tệp cài đặt và model AI nằm tách biệt ở `%APPDATA%\SubFlowAI`; tệp đầu ra nằm ở thư mục xuất theo từng `task_<uuid8>`; bộ FFmpeg đóng gói sẵn trong `ffmpeg_bin/`.
+
+---
+
+## 2. Cấu Trúc Thư Mục & Module Thực Tế
+
+```text
+d:\DVRT/
+├── backend/
+│   ├── __init__.py
+│   ├── app.py                  # FastAPI v2.1.0 entrypoint, REST APIs, WebSocket /ws/process & static mounts
+│   ├── config.py               # Resolver đường dẫn bundle (dev/PyInstaller), tự thêm ffmpeg_bin vào PATH, đọc .env
+│   ├── settings_manager.py     # Đọc/ghi %APPDATA%\SubFlowAI\settings.json, chẩn đoán GPU/cuBLAS/NVENC
+│   ├── model_downloader.py     # Quản lý catalog model Whisper, tải chunked có HTTP Range resume & hf-mirror
+│   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue) & khóa render (_render_lock)
+│   ├── history_store.py        # Quản lý metadata lịch sử dự án (history.json, tối đa 50 mục)
+│   ├── workflows/
+│   │   ├── __init__.py
+│   │   └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2) & proc.kill()
+│   └── tasks/
+│       ├── __init__.py
+│       ├── extract_task.py     # FFmpeg tách audio 16kHz Mono MP3 (CREATE_NO_WINDOW)
+│       ├── transcribe_task.py  # faster-whisper lazy cache, phát quote live & runtime CUDA->CPU fallback
+│       ├── translate_task.py   # Bracket-Tagged Batching (25 câu), has_cjk, fallback 3 tầng & OpenAI
+│       └── merge_task.py       # FFmpeg burn hardsub ASS, escape đường dẫn Windows, NVENC/libx264 fallback
+├── frontend/
+│   ├── index.html              # Shell HTML, Navbar, 2 Workspaces (Single/Batch), Editor, Settings, Wizard, Modals
+│   ├── css/
+│   │   └── app.css             # Custom scrollbar, History Drawer, Settings/Wizard animations & Cue Card active state
+│   ├── assets/
+│   │   ├── logo.svg            # Logo vector SubFlow AI
+│   │   ├── logo.png            # Logo raster
+│   │   └── logo.ico            # Icon ứng dụng Windows & bộ cài
+│   └── js/
+│       ├── app.js              # Entry script, khởi tạo app, gắn DOM events cho Single/Batch/Editor/Result
+│       ├── pipeline.js         # Quản lý WebSocket /ws/process, thanh tiến trình, live metrics & Cancel/Re-render
+│       ├── editor.js           # Interactive Cue Cards (chỉnh time ±0.1s, thêm/tách/gộp/xóa), Raw SRT, Export
+│       ├── player.js           # Đồng bộ HTML5 Video Player với subtitle overlay (#subOverlay) thời gian thực
+│       ├── batch.js            # Upload hàng loạt, polling /api/batch/status, chuyển đổi video đang duyệt
+│       ├── history.js          # Project History Drawer (trượt phải, tìm kiếm, mở lại dự án cũ)
+│       ├── settings.js         # Settings Center 6 Tabs, tải/xóa/chọn mặc định model AI, hardware diagnostics
+│       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper
+│       ├── ui_dialog.js        # Studio Error Modal (gợi ý + traceback), Confirm Modal & Toast (top-4 right-4)
+│       └── utils.js            # Parse/serialize SRT, convert sang WebVTT, chuyển màu Hex <-> ASS BGR
+├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop độc lập
+├── docs/                       # Bộ tài liệu kỹ thuật dự án
+│   ├── SCOPE_AND_MVP.md        # Phạm vi MVP v2.1, hạng mục cắt bỏ & lộ trình sau MVP
+│   ├── ARCHITECTURE.md         # Kiến trúc phân lớp 5 tầng & chi tiết module (tài liệu này)
+│   ├── SECURITY_AND_CONFIG.md  # Phân quyền Windows, bảo mật cục bộ & cấu hình môi trường
+│   ├── USER_FLOW_AND_WIREFRAME.md # 6 User Flows & Wireframe các màn hình chính
+│   └── API_REFERENCE.md        # Đặc tả chi tiết 16 REST APIs & WebSocket /ws/process
+├── .github/ISSUE_TEMPLATE/     # Biểu mẫu bug_report.md & feature_request.md
+├── main_desktop.py             # Entrypoint Desktop Native Window (PyWebView EdgeChromium + cổng động)
+├── SubFlowAI.spec              # Cấu hình PyInstaller --onedir windowed (không bundle .env)
+├── installer.iss               # Kịch bản Inno Setup 6 tạo SubFlowAI_Setup_v2.1.exe
+├── build_app.bat               # Script đóng gói 2 bước PyInstaller + Inno Setup
+├── run.bat / run.ps1           # Script khởi chạy Web Mode (uvicorn cổng 8000)
+├── requirements.txt            # Thư viện Python phụ thuộc
+├── .env.example                # Mẫu biến môi trường tùy chọn cho dev
+├── CONTRIBUTING.md             # Hướng dẫn đóng góp & quy ước Git
+├── LICENSE                     # Giấy phép MIT License
+└── README.md                   # Tài liệu tổng quan & hướng dẫn cài đặt chính
+```
+
+---
+
+## 3. State Machine & Luồng Dữ Liệu Xử Lý (`VideoRepurposePipeline`)
+
+Vòng đời xử lý của một tác vụ đơn lẻ trong `backend/workflows/video_pipeline.py` đi qua các trạng thái `PipelineState`:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: Đưa vào hàng đợi
-    PENDING --> EXTRACTING: Trích xuất Audio (20%)
-    EXTRACTING --> TRANSCRIBING: faster-whisper bóc phụ đề SRT (50%)
-    TRANSCRIBING --> TRANSLATING: Dịch sang tiếng Việt đa luồng (75%)
-    TRANSLATING --> WAITING_REVIEW: Kịch bản sẵn sàng duyệt (Tạm dừng)
-    
-    state WAITING_REVIEW {
-        [*] --> ClientReview: Nạp video & kịch bản vào Editor
-        ClientReview --> LiveEditing: Sửa chữ, timing, thêm/tách/gộp
-        LiveEditing --> Submit: Người dùng nhấn "Xác nhận & Nhúng"
-    }
-    
-    WAITING_REVIEW --> RENDERING: Kích hoạt render ngầm độc lập (85%)
-    RENDERING --> DONE: FFmpeg nhúng phụ đề hoàn tất (100%)
-    
-    EXTRACTING --> ERROR: Lỗi âm thanh / hệ thống
-    TRANSCRIBING --> ERROR: Lỗi nhận dạng STT
-    TRANSLATING --> ERROR: Lỗi kết nối dịch
-    RENDERING --> ERROR: Lỗi FFmpeg encode
-    ERROR --> [*]
-    DONE --> [*]
+    [*] --> INIT: Nhận task_id
+    INIT --> EXTRACTING: Bắt đầu Phase 1 (5%)
+    EXTRACTING --> TRANSCRIBING: Xong audio_goc.mp3 (15% -> 59%)
+    TRANSCRIBING --> TRANSLATING: Xong sub_chinese.srt & Auto-clean mp3 (60% -> 79%)
+    TRANSLATING --> WAITING_FOR_EDIT: Xong sub_viet.srt -> Emit ACTION_REQUIRED (80%)
+    WAITING_FOR_EDIT --> BURNING_SUB: Nhận RESUME_WITH_SCRIPT (80% -> 99%)
+    BURNING_SUB --> SUCCESS: Xuất final_video.mp4 (100%)
+    SUCCESS --> BURNING_SUB: Quay lại chỉnh sửa & Nhúng lại (WS hoặc /api/re-render)
+
+    EXTRACTING --> CANCELLED: Người dùng bấm Hủy bỏ
+    TRANSCRIBING --> CANCELLED: Người dùng bấm Hủy bỏ
+    TRANSLATING --> CANCELLED: Người dùng bấm Hủy bỏ
+    WAITING_FOR_EDIT --> CANCELLED: Người dùng bấm Hủy bỏ
+    BURNING_SUB --> CANCELLED: Người dùng bấm Hủy bỏ (proc.kill)
+
+    EXTRACTING --> ERROR: Lỗi FFmpeg
+    TRANSCRIBING --> ERROR: Thiếu model / Lỗi Audio
+    TRANSLATING --> ERROR: Lỗi dịch thuật
+    BURNING_SUB --> ERROR: Lỗi Render
 ```
 
 ---
 
-## 3. Hệ Thống Bóc Tách Phụ Đề Cục Bộ (`faster-whisper`)
+## 4. Chi Tiết Thiết Kế Các Module Kỹ Thuật Cốt Lõi
 
-### 3.1. Cấu hình Model
-- **Thư viện**: `faster-whisper` phiên bản `>= 1.0.0` (dựa trên CTranslate2 engine).
-- **Kích thước Model**: `"base"` (khoảng ~140MB), cho độ chính xác cao đối với video ngắn và tốc độ suy luận nhanh.
-- **Thiết bị**: `device="cpu"` kết hợp lượng tử hóa `compute_type="int8"`.
-- **Khởi tạo Singleton**: Model được nạp toàn cục (Global Variable) một lần duy nhất khi server khởi động, loại bỏ hoàn toàn độ trễ khởi tạo qua các lượt xử lý.
+### 4.1. Speech-to-Text Offline (`backend/tasks/transcribe_task.py`)
+- **Lazy-Loading & Dynamic Model Cache**: Model chỉ được nạp vào RAM/VRAM ở lần nhận diện đầu tiên và lưu cache theo khóa `(model_name, device, compute_type)`. Khi người dùng đổi model hoặc thiết bị trong Settings, instance mới tự nạp lại.
+- **Định vị Model Cục bộ**: Ưu tiên nạp từ `%APPDATA%\SubFlowAI\models\whisper-<model_id>`; nếu chưa tải sẽ ném `ModelNotFoundError` để UI dẫn tới Wizard/Settings.
+- **Chuẩn hóa Ngôn ngữ**: Nếu người dùng chọn `auto` (hoặc chuỗi rỗng), `transcribe_task.py` chuyển thành `language=None` khi gọi `WhisperModel.transcribe()` để `faster-whisper` tự nhận diện chính xác.
+- **Runtime CUDA $\rightarrow$ CPU Fallback**: Trong quá trình `transcribe()`, nếu bắt gặp ngoại lệ liên quan đến `cublas`, `cuda`, hoặc `cudnn`, hàm `_execute_transcribe` tự động giải phóng model CUDA, khởi tạo lại trên `cpu` (`compute_type="int8"`) và chạy lại ngay lập tức không làm gián đoạn tác vụ.
+- **Định dạng SRT**: Xuất mốc `HH:MM:SS,mmm` với làm tròn millisecond chuẩn xác (`round()`).
 
-### 3.2. Chuẩn hóa Timestamp SRT
-Hàm `format_time(seconds: float) -> str` chuyển đổi giây số thực sang chuẩn phụ đề SRT nghiêm ngặt:
-$$\text{Định dạng: } HH:MM:SS,mmm$$
-- Bắt buộc đúng 3 chữ số millisecond và sử dụng dấu phẩy (`,`) thay vì dấu chấm (`.`).
-- Xử lý biên làm tròn khi millisecond đạt 1000ms để tăng số giây tương ứng.
+### 4.2. Công Cụ Dịch Thuật Chống Chặn & Dự Phòng 3 Tầng (`backend/tasks/translate_task.py`)
+Thay vì bắn hàng loạt request đơn lẻ dễ bị Google chặn `HTTP 429 Too Many Requests`, engine dịch thuật áp dụng kiến trúc gom lô và kiểm soát chất lượng:
+1. **Bracket-Tagged Batching (`chunk_size = 25`)**:
+   - Đánh số từng câu phụ đề trong lô theo dạng `[0] câu 1\n[1] câu 2...` và gửi qua endpoint `https://clients5.google.com/translate_a/t?client=dict-chrome-ex`.
+   - Google Translate nhận diện cấu trúc danh sách đánh số nên giữ nguyên mốc `[idx]` và không gộp nhầm các câu thoại ngắn.
+   - Tách kết quả bằng biểu thức chính quy `r"\[(\d+)\]\s*(.*?)(?=\s*\[\d+\]|\Z)"` (`re.DOTALL`).
+2. **Hậu kiểm Ký tự Tượng hình (`has_cjk`) & Fallback 3 Tầng**:
+   - Sau mỗi lô, từng câu được kiểm tra bằng `has_cjk()` (phạm vi Unicode `\u4e00–\u9fff`).
+   - Nếu câu nào bị thiếu hoặc vẫn còn sót chữ Hán, `translate_single_google()` tự động dịch lại đơn lẻ qua 3 tầng dự phòng:
+     - **Tier 1**: `clients5.google.com/translate_a/t` (đơn lẻ)
+     - **Tier 2**: `translate.googleapis.com/translate_a/single?client=gtx`
+     - **Tier 3**: `MyMemoryTranslator(source="zh-CN", target="vi-VN")` (thư viện `deep_translator`)
+3. **Tùy chọn OpenAI GPT-4o mini**: Nếu cài đặt `translation.engine == "openai"` và có API Key bắt đầu bằng `sk-`, hệ thống gọi `gpt-4o-mini` để dịch theo ngữ cảnh, tự động fallback về engine miễn phí nếu gặp lỗi API.
 
----
+### 4.3. Interactive Cue Cards & Live Preview (`frontend/js/editor.js`, `player.js`)
+- **Live Sync Overlay**: Lắng nghe sự kiện `timeupdate` của `<video id="previewPlayer">`, so khớp `currentTime` với mảng cue đã parse từ SRT và cập nhật chữ lên `#subOverlay` theo đúng phông, màu sắc, cỡ chữ và tỷ lệ lề đáy `%`.
+- **Click-to-Pause**: Khi nhấp vào một thẻ câu hoặc bấm sửa nội dung, video nhảy đến `startSec + 0.05s` và tự động gọi `video.pause()` để người dùng đối chiếu khung hình.
+- **Tăng/giảm Thời gian (`±0.1s`)**: Hỗ trợ nút bấm hoặc phím mũi tên `↑`/`↓` trực tiếp trên các ô `Start` / `End` (định dạng `MM:SS.d`).
+- **Chèn câu Thông minh (`➕ Thêm`)**:
+  - Đặt `newStart = currentCue.end + 0.05s`.
+  - Nếu khoảng trống tới câu kế tiếp `>= 0.8s`: lấp vừa `newEnd = nextCue.start - 0.05s`.
+  - Nếu khoảng trống `< 0.8s`: cấp mặc định `1.2s` cho câu mới và tự động tịnh tiến toàn bộ các câu phía sau thêm `shiftDelta = (newEnd + 0.05s) - nextCue.start` để tránh đè phụ đề.
 
-## 4. Công Cụ Dịch Thuật Bảo Toàn Timestamp
+### 4.4. Burn Hardsub FFmpeg & Đóng gói Đường Dẫn (`backend/tasks/merge_task.py`)
+- **Escape Đường dẫn Windows**: `format_ffmpeg_sub_path()` chuẩn hóa dấu `\` $\rightarrow$ `/` và escape ký tự `:` (`D\:/...`) trước khi đưa vào bộ lọc `subtitles=filename='...':force_style='...'`.
+- **Chuyển đổi Hệ màu ASS**: `hex_rgb_to_ass_bgr()` chuyển mã màu RGB Web (`#RRGGBB`) sang chuẩn Little-Endian BGR của ASS (`&H00BBGGRR&`).
+- **Mã hóa & Dự phòng Encoder**:
+  - Nếu cấu hình GPU/Auto khả dụng `h264_nvenc`: chạy `-c:v h264_nvenc -preset p4 -cq 23 -c:a copy`.
+  - Nếu NVENC lỗi hoặc cấu hình CPU: tự động chạy `libx264 -preset veryfast -crf 22 -c:a copy`.
+- **Telemetry Real-time**: Đọc `stderr` của FFmpeg theo thời gian thực để trích xuất `time=`, `fps=`, `speed=`, tính `%` và `ETA (giây)`.
 
-Một trong những vấn đề lớn nhất của việc dịch file SRT bằng các công cụ thông thường là mô hình dịch gộp câu hoặc ngắt dòng làm sai lệch mốc thời gian. 
+### 4.5. Chẩn Đoán Phần Cứng & `cuBLAS` DLL (`backend/settings_manager.py`)
+- Quét GPU NVIDIA qua `nvidia-smi`.
+- Với máy có GPU NVIDIA, `check_cuda_libraries()` kiểm tra thực tế khả năng nạp `cublas64_12.dll` / `cublas64_11.dll` bằng `ctypes.CDLL` (kể cả trong đường dẫn `venv\Lib\site-packages\nvidia\cublas\bin` hoặc `_internal`). Nếu thiếu DLL, hệ thống tự giữ AI ở chế độ `cpu (int8)` trong khi vẫn bật `h264_nvenc` cho FFmpeg render video.
 
-SubFlow AI giải quyết triệt để vấn đề này theo quy trình 3 bước:
-1. **Phân tích cú pháp (SRT Parsing)**: Sử dụng biểu thức chính quy (Regex) bóc tách toàn bộ file SRT thành danh sách các Tuple độc lập:
-   $$\text{Block} = (\text{index}, \text{timestamp}, \text{chinese\_text})$$
-2. **Dịch thuật đa luồng song song**: Chỉ trích xuất phần `chinese_text` để dịch qua Google Translate GTX endpoint bằng `concurrent.futures.ThreadPoolExecutor(max_workers=5)`. Toàn bộ văn bản video được dịch đồng thời chỉ trong 1-2 giây.
-3. **Tái tạo cấu trúc (Reconstruction)**: Ghép từng đoạn văn bản tiếng Việt đã dịch vào chính xác `index` và `timestamp` ban đầu. **Tỷ lệ bảo toàn mốc thời gian đạt 100%**.
+### 4.6. Tải Mô Hình AI Ngoại Tuyến (`backend/model_downloader.py`, `frontend/js/wizard.js`)
+- Danh mục hỗ trợ 4 mô hình Faster-Whisper (`tiny` ~78.2 MB, `base` ~145.3 MB, `small` ~484.0 MB, `medium` ~1530.0 MB).
+- Tải 4 tệp cốt lõi (`config.json`, `model.bin`, `tokenizer.json`, `vocabulary.txt`) từ `huggingface.co/Systran/faster-whisper-<id>`, tự động chuyển sang `hf-mirror.com` nếu lỗi kết nối.
+- Hỗ trợ nối tiếp tải dở bằng header `Range: bytes=<offset>-`, tải theo chunk `128 KB`, ghi vào thư mục tạm `<model_dir>.downloading` và đổi tên nguyên tử sang `whisper-<id>` khi hoàn tất đủ các tệp.
 
----
-
-## 5. Bộ Thẻ Biên Tập Tương Tác (Interactive Cue Cards) & Live Sync
-
-### 5.1. Kiến trúc DOM 2 Cột
-- **Cột trái**: `<video id="previewPlayer">` hiển thị video gốc, tự động phát hiện và co giãn tỷ lệ (16:9, 9:16 dọc, 1:1, 4:3), kết hợp lớp phủ phụ đề `<div id="subOverlay">` đặt tuyệt đối (`absolute`) trên khung video.
-- **Cột phải**: Bộ thẻ phụ đề Interactive Cue Cards trực quan hoặc textarea mã nguồn SRT (Raw Mode).
-
-### 5.2. Thuật toán Thêm Câu & Tự Động Tịnh Tiến (Smart Gap-Filling & Shift)
-Khi người dùng bấm **`➕ Thêm`** trên một thẻ phụ đề tại vị trí `index`:
-1. Mốc bắt đầu của câu mới: $\text{newStart} = \text{cues}[index].\text{end} + 0.05\text{s}$.
-2. Tính khoảng cách tới câu tiếp theo: $\text{gap} = \text{cues}[index+1].\text{start} - \text{newStart}$.
-   - **Nếu $\text{gap} \ge 0.8\text{s}$**: Câu mới có thời lượng vừa khít trong khoảng trống mà không ảnh hưởng tới các câu phía sau.
-   - **Nếu $\text{gap} < 0.8\text{s}$**: Cấp thời lượng chuẩn $1.2\text{s}$, đồng thời **tịnh tiến thời gian của toàn bộ các câu phía sau** một lượng:
-     $$\Delta = (\text{newEnd} + 0.05\text{s}) - \text{cues}[index+1].\text{start}$$
-3. Sau khi chèn, trình phát video tự động nhảy tới $\text{newStart}$ và **TẠM DỪNG (PAUSE)**, đồng thời con trỏ văn bản tự động `focus()` vào ô nhập của câu mới.
-
-### 5.3. Điều Chỉnh Timing Trực Tiếp (Inline Time Editing)
-- Mốc thời gian `[ ▶ 01:04.500 → 01:05.500 ]` có thể chỉnh sửa trực tiếp.
-- Phím mũi tên `↑` / `↓` hỗ trợ tăng giảm nhanh $\pm 0.1\text{s}$ với validation chặn không cho mốc bắt đầu vượt quá mốc kết thúc.
-
----
-
-## 6. Công Cụ Hardsub FFmpeg & Chuẩn Hóa Đường Dẫn Windows
-
-### 6.1. Quy tắc Escape Đường dẫn Windows trong FFmpeg Filter
-Bộ lọc `subtitles` của FFmpeg sử dụng dấu hai chấm (`:`) làm ký tự phân tách tham số nội bộ. Trên Windows, đường dẫn tuyệt đối chứa ký tự ổ đĩa (ví dụ: `D:\DVRT\outputs\...`) sẽ khiến FFmpeg phân tích nhầm ổ đĩa thành tên file và phần còn lại thành tham số thứ hai (`original_size`).
-
-**Quy tắc chuẩn hóa chuẩn xác:**
-```python
-def format_ffmpeg_sub_path(path: str) -> str:
-    abs_path = os.path.abspath(path).replace("\\", "/")
-    if len(abs_path) > 1 and abs_path[1] == ":":
-        abs_path = abs_path[0] + "\\:" + abs_path[2:]
-    return abs_path
-```
-Kết quả định dạng: `D\:/DVRT/outputs/task_xxx/sub_viet.srt`. Đồng thời, chỉ định tường minh tham số `filename='...'`:
-```text
-subtitles=filename='D\:/DVRT/outputs/task_xxx/sub_viet.srt':force_style='...'
-```
-
-### 6.2. Chuyển Đổi Không Gian Màu CSS Hex sang ASS BGR
-- Định dạng CSS Hex (RGB): `#RRGGBB` (Ví dụ màu vàng: `#FFFF00`).
-- Định dạng ASS / FFmpeg (BGR): `&H00<BB><GG><RR>&` (Màu vàng: `&H0000FFFF&`).
-- Hàm `hex_rgb_to_ass_bgr()` tự động trích xuất các kênh và đảo ngược vị trí Red và Blue.
-
-### 6.3. Tăng Tốc Phần Cứng & Dự Phòng (GPU/CPU Pipeline)
-Quá trình render video cố gắng sử dụng phần cứng đồ họa theo thứ tự ưu tiên:
-1. **NVIDIA NVENC (GPU)**:
-   ```bash
-   ffmpeg -i video.mp4 -vf "subtitles=..." -c:v h264_nvenc -preset p4 -cq 23 -pix_fmt yuv420p -c:a copy final_video.mp4 -y
-   ```
-2. **Fallback libx264 (CPU)**:
-   Nếu máy tính không có card NVIDIA hoặc thiếu driver `nvcuda.dll`, hệ thống tự động bắt lỗi `CalledProcessError` và chạy lại bằng bộ mã hóa CPU với preset `veryfast`:
-   ```bash
-   ffmpeg -i video.mp4 -vf "subtitles=..." -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p -c:a copy final_video.mp4 -y
-   ```
-3. **Bảo tồn âm thanh gốc**:
-   Cả hai phương án đều sử dụng cờ **`-c:a copy`**, sao chép luồng bit trực tiếp (Direct Stream Copy), đảm bảo âm thanh gốc không bị suy giảm chất lượng và giảm tải tối đa cho CPU.
-
----
-
-## 7. Kiến Trúc Hàng Đợi Bất Đồng Bộ & Non-blocking Rendering
-
-### 7.1. BatchManager Singleton
-`backend/batch_manager.py` đóng vai trò điều phối toàn bộ các tác vụ xử lý hàng loạt:
-- **`asyncio.Queue`**: Hàng đợi tuần tự xử lý bóc tách âm thanh & dịch AI cho các video mới tải lên nhằm kiểm soát mức sử dụng CPU/RAM.
-- **`asyncio.Lock`**: Khóa đồng bộ bảo vệ quá trình render FFmpeg, đảm bảo các tác vụ nhúng video được thực thi tuần tự, tránh hiện tượng nghẽn tài nguyên GPU hoặc quá nhiệt.
-
-### 7.2. Cơ Chế Non-blocking (Không Làm Nghẽn Trình Biên Tập)
-- Endpoint `POST /api/batch/render-task` tiếp nhận yêu cầu nhúng phụ đề và phản hồi HTTP `200 OK` ngay lập tức, chuyển tác vụ render sang một background coroutine `asyncio.create_task()`.
-- Client nhận phản hồi ngay, cập nhật trạng thái thẻ sang `rendering` (`🎬 Đang nhúng phụ đề...`).
-- Người dùng có thể ngay lập tức chuyển sang duyệt kịch bản của bất kỳ video nào khác trong hàng đợi mà không cần chờ video trước render xong.
-- Khi render hoàn tất, hệ thống tự động lưu vào lịch sử dự án và cập nhật giao diện client thông qua polling `/api/batch/status`.
-
----
-
-## 8. Chẩn Đoán Phần Cứng & Cơ Chế Tăng Tốc Kép (Dual-Engine Acceleration)
-
-### 8.1. Kiểm Tra Tính Khả Dụng Thực Tế của cuBLAS (`check_cuda_usable`)
-Khác với các công cụ thông thường chỉ kiểm tra sự hiện diện vật lý của GPU bằng `nvidia-smi` hoặc `torch.cuda.is_available()`, SubFlow AI thực hiện kiểm tra sâu mức nhị phân:
-- Quét và nạp động `cublas64_12.dll` hoặc `cublas64_11.dll` thông qua `ctypes.CDLL`.
-- Tự động bổ sung các thư mục `nvidia.cublas.bin` và `nvidia.cudnn.bin` từ Python `site-packages` vào không gian nạp DLL (`os.add_dll_directory`).
-- **Phân tách thông minh (Graceful Degradation)**:
-  - **Mã hóa Video (Encoder)**: Dùng **`h264_nvenc`** nếu có GPU NVIDIA (vì chip NVENC hoạt động trực tiếp qua driver màn hình `nvencodeapi64.dll`).
-  - **Nhận Diện Giọng Nói (Speech AI)**: Nếu thiếu `cublas64_12.dll`, tự động chuyển sang **`device="cpu"` (`compute_type="int8"`)**.
-  - **Máy không có GPU rời**: Tự động chuyển toàn bộ sang **`libx264 veryfast`** + **`cpu int8`**, tối ưu cho CPU 2 nhân đến 8 nhân với bộ nhớ RAM < 500MB.
-
-### 8.2. Cơ Chế Tự Phục Hồi Khi Đang Chạy (Runtime Fallback)
-Trong `backend/tasks/transcribe_task.py`, nếu tiến trình bóc băng gặp lỗi CUDA/cuBLAS/OOM giữa chừng:
-1. Bắt ngoại lệ và ghi log cảnh báo thân thiện.
-2. Tự động khởi tạo ngay lập tức `WhisperModel(model_source, device="cpu", compute_type="int8")`.
-3. Tiếp tục bóc băng và cập nhật lại cache singleton `_cached_model`.
-4. Người dùng không bao giờ bị gián đoạn hay phải thao tác lại từ đầu.
-
----
-
-## 9. Kiến Trúc Ứng Dụng Desktop (PyWebView, PyInstaller & Inno Setup)
-
-### 9.1. Khởi Chạy Desktop Đa Luồng Cục Bộ (`main_desktop.py`)
-Ứng dụng hoạt động theo kiến trúc Native Desktop Hybrid:
-- **FastAPI / Uvicorn Server**: Chạy trên một luồng nền (Daemon Thread) ngầm định.
-- **Dynamic Port Resolver**: Quét và tự động cấp phát cổng mạng khả dụng ngẫu nhiên trong khoảng `8000–8999` (`find_free_port()`), triệt tiêu 100% nguy cơ xung đột cổng (`Port already in use`).
-- **PyWebView**: Nhúng trình duyệt Edge Chromium (WebView2) chuẩn Windows với kích thước tối ưu 1380x880, hỗ trợ toàn bộ công nghệ HTML5, CSS Grid, WebSocket và SVG.
-
-### 9.2. Trình Phân Giải Đường Dẫn Runtime (`get_bundle_dir`)
-Khi chạy dưới dạng mã nguồn Python (`dev mode`) hoặc file thực thi đã đóng gói PyInstaller (`frozen mode`), các tệp tĩnh và nhị phân được định vị an toàn:
-```python
-def get_bundle_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) if hasattr(sys, "_MEIPASS") else Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-```
-Tự động nạp `ffmpeg_bin/` vào `os.environ["PATH"]` khi khởi động ứng dụng.
-
-### 9.3. Phân Tách Dữ Liệu Người Dùng (%APPDATA%\SubFlowAI)
-- **Cấu hình (`settings.json`)** & **Mô hình AI (`models/`)**: Lưu trữ cố định tại `%APPDATA%\SubFlowAI\`.
-- Cho phép người dùng gỡ cài đặt hoặc cập nhật phiên bản mới mà **không bị mất** cấu hình hay phải tải lại các mô hình AI dung lượng lớn.
-
----
-
-## 10. Thực Thi Không Cửa Sổ (`CREATE_NO_WINDOW`) & Kiểm Soát Tác Vụ
-
-### 10.1. Triệt Tiêu Cửa Sổ Console Đen Nhấp Nháy
-Mọi tác vụ gọi lệnh hệ thống (FFmpeg extract, FFmpeg burn sub, `nvidia-smi`, Windows folder picker) đều bắt buộc gán cờ ngầm định trên nền tảng Windows:
-```python
-kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-```
-Đảm bảo trải nghiệm đồ họa mượt mà chuẩn Studio, không có bất kỳ cửa sổ CMD đen nào nhảy lên rồi tắt.
-
-### 10.2. Kiểm Soát Tác Vụ Thời Gian Thực & Hủy Tức Thì (Instant Cancel)
-- **Luồng hủy 2 cấp độ**:
-  - Hủy tiến trình FFmpeg Popen ngầm ngay lập tức (`proc.kill()`).
-  - Hủy vòng lặp generator của Whisper và hàng đợi ThreadPool của Google Translate thông qua cờ kiểm tra `cancel_check()`.
-- **Stream thông số chi tiết**:
-  - Tốc độ xử lý (FPS, Speed `3.2x`).
-  - Mốc thời gian `MM:SS / MM:SS`, số giây còn lại ước tính (ETA).
-  - Ticker trích dẫn câu thoại AI vừa bóc được theo thời gian thực.
-- **Failsafe Watchdog**: Tự động phát hiện trạng thái treo quá 120 giây không có phản hồi và cảnh báo để người dùng bấm `[🔄 Đặt lại]`.
-
----
-
-## 11. Hệ Thống Hộp Thoại & Thông Báo Studio (`ui_dialog.js`)
-Loại bỏ hoàn toàn các hàm `alert()` và `confirm()` nguyên bản của trình duyệt (vốn làm đơ UI và thiếu thẩm mỹ):
-- **Studio Error Modal (`showErrorModal`)**: Hiển thị lỗi có phân cấp gồm tiêu đề thân thiện, gợi ý khắc phục và chi tiết kỹ thuật có thể mở rộng (`<details>`).
-- **Studio Confirm Modal (`showConfirmModal`)**: Hộp thoại xác nhận chuẩn phong cách dark-mode (ví dụ khi hủy tác vụ hoặc khôi phục cài đặt gốc).
-- **Studio Toast (`showToast`)**: Thông báo nổi góc dưới màn hình với màu sắc phân biệt trạng thái (`success`, `warn`, `error`).
+### 4.7. Thực Thi Ngầm, Hủy Tức Thì & Studio Dialogs
+- **Zero CMD Popup**: Mọi lời gọi `ffmpeg.exe`, `ffprobe.exe`, `nvidia-smi`, hay PowerShell Browse Folder trên Windows đều gắn cờ `subprocess.CREATE_NO_WINDOW`.
+- **Instant Cancel**: Frontend gửi đồng thời `{"action": "CANCEL"}` qua WebSocket và `POST /api/pipeline/cancel`. Backend đặt cờ `self._cancelled = True` (ngắt vòng lặp Whisper/Translate) và gọi `self._active_proc.kill()` để dừng FFmpeg ngay lập tức.
+- **Studio Dialogs (`frontend/js/ui_dialog.js`)**: Thay thế `alert`/`confirm` mặc định của trình duyệt bằng `StudioErrorModal` (kèm hộp gợi ý khắc phục và traceback đóng mở được), `StudioConfirmModal`, và hệ thống Toast nổi tại góc trên bên phải (`#toastContainer`, `top-4 right-4`) hỗ trợ 4 mức `'info' | 'success' | 'warning' | 'error'`.
