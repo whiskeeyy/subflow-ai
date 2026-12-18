@@ -1,23 +1,22 @@
-/* Custom Scrollbar */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #0b0e14; }
-::-webkit-scrollbar-thumb { background: #262f40; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #3b475d; }
+/* ==========================================================================
+   SubFlow AI Studio — Component Overlays, Drawer & Modals (Parts 4–5 compat)
+   ========================================================================== */
 
 /* History Drawer */
 #historyDrawer {
   position: fixed;
-  top: 0; right: 0;
+  top: 0;
+  right: 0;
   height: 100vh;
   width: 360px;
-  background: #0f172a;
-  border-left: 1px solid #1e293b;
-  z-index: 200;
+  background: var(--sf-surface, #181A1F);
+  border-left: 1px solid var(--sf-border, #2C303A);
+  z-index: var(--sf-z-drawer, 200);
   transform: translateX(100%);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   flex-direction: column;
-  box-shadow: -8px 0 32px rgba(0,0,0,0.5);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
 #historyDrawer.open {
@@ -26,9 +25,10 @@
 }
 #historyOverlay {
   display: none;
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.5);
-  z-index: 199;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: var(--sf-z-drawer-backdrop, 199);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.3s;
@@ -42,7 +42,7 @@
   transition: background 0.15s;
 }
 .history-item:hover {
-  background: #1e293b;
+  background: var(--sf-elevated, #21242B);
 }
 
 /* Settings Modal */
@@ -78,10 +78,11 @@
 }
 
 /* Studio Dialogs & Modals */
-#studioErrorModal, #studioConfirmModal {
+#studioErrorModal,
+#studioConfirmModal {
   transition: opacity 0.2s ease-out;
 }
-#studioErrorModal > div, #studioConfirmModal > div {
+#studioErrorModal > div,
+#studioConfirmModal > div {
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
-
