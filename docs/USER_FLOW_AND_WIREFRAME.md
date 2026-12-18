@@ -148,25 +148,24 @@ flowchart LR
 
 ```text
 +---------------------------------------------------------------------------------------------------+
-| (o) 2. XEM TRUOC VIDEO & HIEU DINH PHU DE (INTERACTIVE SUBTITLE EDITOR)   [Xem truoc thoi gian thuc] |
+| [CC] Hieu dinh phu de & Xem truoc (Interactive Subtitle Studio)               [Xem truoc truc tiep]|
 +-------------------------------------------------+-------------------------------------------------+
-| Xem truoc Video & Phu de truc tiep:     [9:16]  | [12 cau phu de] [+ Them o dau] [Che do Raw]     |
-| +---------------------------------------------+ |                       [Tai .SRT] [Tai .VTT] [Goc]|
-| |                                             | | +---------------------------------------------+ |
-| |               [ KHUNG VIDEO ]               | | | #1  [00:00.0] [v][^] -> [00:01.2] [v][^]     | |
-| |                                             | | | [Play] [+ Them] [Tach] [Gop] [Xoa]          | |
-| |                                             | | | +-----------------------------------------+ | |
-| |        "Day la phu de tieng Viet"           | | | | Ten toi la YT                           | | |
-| |   [> ||  00:01 / 00:45   ====o======= ]     | | | +-----------------------------------------+ | |
-| +---------------------------------------------+ | +---------------------------------------------+ |
-| * Bam the phu de de nhay moc video  1080x1920   | | #2  [00:03.2] [v][^] -> [00:04.2] [v][^]     | |
-|                                                 | | [Play] [+ Them] [Tach] [Gop] [Xoa]          | |
-|                                                 | | +-----------------------------------------+ | |
-|                                                 | | | Den dia diem                            | | |
-|                                                 | | +-----------------------------------------+ | |
+| Man hinh xem truoc                      [9:16]  | [12 cau] [+ Them o dau] [Che do Raw]            |
+| +---------------------------------------------+ |                     [Tai .SRT] [Tai .VTT] [Goc] |
+| |                                             | | +=============================================+ |
+| |               [ KHUNG VIDEO ]               | | |#01 [00:00.800][-][+] -> [00:02.400][-][+]   | |
+| |            (#0A0B0D zero-padding)           | | |    [Play] [+ Them] [Tach] [Gop] [Xoa]       | |
+| |        "Day la phu de tieng Viet"           | | |    +-------------------------------------+  | |
+| |   [> ||  00:01 / 00:45   ====o======= ]     | | |    | Ten toi la YT                       |  | |
+| +---------------------------------------------+ | +=============================================+ |
+| Bam the phu de de nhay moc video    1080x1920   | +---------------------------------------------+ |
+|                                                 | |#02 [00:03.600][-][+] -> [00:05.200][-][+]   | |
+|                                                 | |    [Play] [+ Them] [Tach] [Gop] [Xoa]       | |
+|                                                 | |    +-------------------------------------+  | |
+|                                                 | |    | Den dia diem                        |  | |
 |                                                 | +---------------------------------------------+ |
 |                                                 |                                                 |
-|                                                 | TUY BIEN HIEN THI PHU DE (WYSIWYG)              |
+|                                                 | Tuy bien hien thi phu de (WYSIWYG)              |
 |                                                 | +-------------+ +-------------+ +-------------+ |
 |                                                 | | Mau #FFFF00 | | Co chu 20px | | Le day  8%  | |
 |                                                 | | [   Mau   ] | | [--o------] | | [-o-------] | |
@@ -174,6 +173,14 @@ flowchart LR
 |                                                 | [==== Xac nhan & Nhung phu de vao Video ======] |
 +-------------------------------------------------+-------------------------------------------------+
 ```
+
+> **Ghi chú Interactive Subtitle Studio (`#srtEditorSection`)**:
+> - **Reference Video Monitor** (`#previewVideoWrapper`, `#previewPlayer`, `#subOverlay`): Nền tối `#0A0B0D` không padding (zero-letterboxing) giúp giữ chính xác tỷ lệ `bottom: %` và `fontSize` WYSIWYG so với đầu ra FFmpeg ASS.
+> - **Interactive Cue Cards** (`#cueCardsContainer`, `editor.js`, `player.js`):
+>   - Hỗ trợ chỉnh timecode `MM:SS.mmm` đầy đủ không cắt chữ (`72px`), nút `±0.1s` và phím mũi tên `↑`/`↓`.
+>   - Thẻ đang phát được đánh dấu bằng thanh rail trái **Playhead Teal** (`.sf-cue-card.is-active`, `3px inset #14B8A6`) đồng bộ tự động với `#subOverlay`.
+>   - **An toàn DOM/XSS**: Nội dung phụ đề trong `<textarea class="cue-text">` được gán bằng thuộc tính `.value` (không nội suy trực tiếp vào `innerHTML`), đảm bảo chuỗi chứa `</textarea>` hoặc thẻ HTML không bao giờ phá vỡ DOM hay thực thi mã độc.
+> - **Raw SRT & WYSIWYG Deck**: Nút `#btnToggleEditorMode` chuyển đổi mượt giữa Cue Cards và Raw SRT (`#srtTextarea`), thanh trượt WYSIWYG đồng bộ màu Playhead Teal (`#14B8A6`) cùng nút CTA chính `#btnConfirmSrt` độ tương phản cao (`#081312` trên `#14B8A6`).
 
 ### 2.3. Workspace Hàng Đợi (Batch Tab) & Ngăn Kéo Lịch Sử (History Drawer)
 

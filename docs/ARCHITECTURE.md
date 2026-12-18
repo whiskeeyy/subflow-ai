@@ -98,7 +98,7 @@ d:\DVRT/
 │   ├── css/
 │   │   ├── tokens.css          # Design tokens (charcoal + Playhead Teal #14B8A6, font Segoe UI / Cascadia Mono)
 │   │   ├── utilities.css       # Utility class cục bộ thay Tailwind CDN (100% offline)
-│   │   ├── studio.css          # App Shell, Top Navbar 52px 3 cột, Single Video Workspace (Ingest, Telemetry, Export, Console)
+│   │   ├── studio.css          # App Shell, Top Navbar 52px 3 cột, Single Video Workspace & Interactive Subtitle Studio
 │   │   └── app.css             # Custom scrollbar, History Drawer, Settings/Wizard animations & Cue Card active state
 │   ├── assets/
 │   │   ├── logo.svg            # Logo vector SubFlow AI
@@ -107,7 +107,7 @@ d:\DVRT/
 │   └── js/
 │       ├── app.js              # Entry script, khởi tạo app, gắn DOM events cho Single/Batch/Editor/Result
 │       ├── pipeline.js         # Quản lý WebSocket /ws/process, thanh tiến trình, live metrics & Cancel/Re-render
-│       ├── editor.js           # Interactive Cue Cards (chỉnh time ±0.1s, thêm/tách/gộp/xóa), Raw SRT, Export
+│       ├── editor.js           # Interactive Cue Cards (timecode ±0.1s, thêm/tách/gộp/xóa, gán .value chống XSS), Raw SRT, Export
 │       ├── player.js           # Đồng bộ HTML5 Video Player với subtitle overlay (#subOverlay) thời gian thực
 │       ├── batch.js            # Upload hàng loạt, polling /api/batch/status, chuyển đổi video đang duyệt
 │       ├── history.js          # Project History Drawer (trượt phải, tìm kiếm, mở lại dự án cũ)
