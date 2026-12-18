@@ -4,122 +4,134 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SubFlow AI | Tự Động Hóa Phụ Đề & Hardsub Video</title>
-  
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  
-  <link rel="stylesheet" href="/css/app.css?v=2.4">
+  <link rel="icon" type="image/x-icon" href="/assets/logo.ico" />
 
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            slate: {
-              850: '#12161f',
-              950: '#0b0e14',
-            }
-          }
-        }
-      }
-    }
-  </script>
+  <!-- Offline Desktop Studio Stylesheets (Zero CDN) -->
+  <link rel="stylesheet" href="/css/tokens.css?v=3.0" />
+  <link rel="stylesheet" href="/css/utilities.css?v=3.0" />
+  <link rel="stylesheet" href="/css/studio.css?v=3.0" />
+  <link rel="stylesheet" href="/css/app.css?v=3.0" />
 </head>
 
-<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+<body class="sf-body">
 
   <!-- TOP DESKTOP NAVIGATION BAR -->
-  <header class="h-16 border-b border-slate-800 bg-[#0d1117]/95 backdrop-blur-md sticky top-0 z-40 px-4">
-    <div class="max-w-7xl mx-auto h-full flex items-center justify-between gap-4">
-      
-      <!-- Left Zone: Brand & Version & Hardware Status Pill -->
-      <div class="flex items-center space-x-3 shrink-0">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" class="w-9 h-9 drop-shadow-lg">
-          <defs>
-            <linearGradient id="g" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#6366f1"/>
-              <stop offset="50%" stop-color="#14b8a6"/>
-              <stop offset="100%" stop-color="#10b981"/>
-            </linearGradient>
-          </defs>
-          <path d="M22 8C22 8 10 6 10 12C10 15 14 16 18 17C22 18 26 19 26 23C26 28 14 27 10 25" stroke="url(#g)" stroke-width="2.5" stroke-linecap="round"/>
-          <line x1="4" y1="20" x2="10" y2="20" stroke="url(#g)" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
-          <line x1="4" y1="24" x2="8" y2="24" stroke="url(#g)" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
-        </svg>
-        <div class="flex items-center space-x-2">
-          <span class="text-base font-bold tracking-tight bg-gradient-to-r from-white via-indigo-200 to-indigo-400 bg-clip-text text-transparent">
-            SubFlow AI
-          </span>
-          <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase tracking-wider font-semibold">
-            v2.1 Desktop
-          </span>
+  <header class="sf-header">
+    <div class="sf-header-inner">
+
+      <!-- Left Zone: Brand, Version & Hardware Telemetry -->
+      <div class="sf-zone-left">
+        <div class="sf-brand">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" class="sf-brand-mark" aria-hidden="true">
+            <defs>
+              <linearGradient id="sfBrandGrad" x1="4" y1="6" x2="28" y2="26" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2DD4BF"/>
+                <stop offset="55%" stop-color="#14B8A6"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+            <path d="M22 8C22 8 10 6 10 12C10 15 14 16 18 17C22 18 26 19 26 23C26 28 14 27 10 25" stroke="url(#sfBrandGrad)" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="4" y1="20" x2="10" y2="20" stroke="url(#sfBrandGrad)" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+            <line x1="4" y1="24" x2="8" y2="24" stroke="url(#sfBrandGrad)" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+          </svg>
+          <span class="sf-brand-name">SubFlow AI</span>
+          <span class="sf-version-tag">v2.1</span>
         </div>
-        
-        <!-- Hardware Status Pill -->
-        <div id="hwStatusPill" class="hidden sm:flex items-center space-x-1.5 text-xs px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300 cursor-pointer hover:border-slate-700 transition" title="Nhấp để xem cấu hình phần cứng">
-          <span id="hwStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="hwStatusText" class="font-mono text-[11px] text-slate-300">Đang quét GPU...</span>
-        </div>
+
+        <span class="sf-divider" aria-hidden="true"></span>
+
+        <!-- Hardware Status Telemetry -->
+        <button
+          type="button"
+          id="hwStatusPill"
+          class="sf-hw-pill"
+          data-hw-mode="scanning"
+          title="Nhấp để xem cấu hình phần cứng"
+        >
+          <span id="hwStatusDot" class="sf-hw-dot sf-hw-dot--scanning" aria-hidden="true"></span>
+          <span id="hwStatusText" class="sf-hw-text">Đang quét GPU...</span>
+        </button>
       </div>
 
-      <!-- Center Zone: Workspace Navigation Tabs -->
-      <div class="flex items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800/80 space-x-1 shrink-0">
-        <button
-          type="button"
-          id="tabBtnSingle"
-          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-white border border-slate-700 transition flex items-center space-x-1.5 shadow-sm"
-        >
-          <span>🎬 Video đơn lẻ</span>
-        </button>
-        <button
-          type="button"
-          id="tabBtnBatch"
-          class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition flex items-center space-x-1.5"
-        >
-          <span>🗂️ Hàng đợi</span>
-        </button>
+      <!-- Center Zone: Workspace Navigation Tabs + History Drawer -->
+      <div class="sf-nav-group">
+        <nav class="sf-nav-tabs" role="tablist" aria-label="Không gian làm việc">
+          <button
+            type="button"
+            id="tabBtnSingle"
+            role="tab"
+            aria-selected="true"
+            class="sf-nav-tab is-active"
+          >
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.75" y="4.75" width="18.5" height="14.5" rx="2.25"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.25 9.25L15 12l-4.75 2.75V9.25z"/>
+            </svg>
+            <span>Video đơn lẻ</span>
+          </button>
+          <button
+            type="button"
+            id="tabBtnBatch"
+            role="tab"
+            aria-selected="false"
+            class="sf-nav-tab"
+          >
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7.5h16M4 12h16M4 16.5h10.5"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17.5 15v4m-2-2h4"/>
+            </svg>
+            <span>Hàng đợi</span>
+          </button>
+        </nav>
+
+        <span class="sf-nav-divider" aria-hidden="true"></span>
+
         <button
           type="button"
           id="btnToggleHistory"
-          class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition flex items-center space-x-1.5"
+          class="sf-nav-drawer-btn"
+          title="Mở lịch sử dự án đã xử lý"
         >
-          <span>📜 Lịch sử</span>
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.75 1.75"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12a8.25 8.25 0 102.42-5.83L4 8.25"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4.75v3.5h3.5"/>
+          </svg>
+          <span>Lịch sử</span>
         </button>
       </div>
 
-      <!-- Right Zone: Quick Actions & System Tools -->
-      <div class="flex items-center space-x-2.5 shrink-0">
-        <div id="connectionStatus" class="hidden md:flex items-center space-x-2 text-xs px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
-          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+      <!-- Right Zone: Engine Telemetry & Quick Tools -->
+      <div class="sf-zone-right">
+        <div id="connectionStatus" class="sf-conn-status" data-state="ready" role="status" aria-live="polite">
+          <span class="sf-status-dot sf-status-dot--ready" aria-hidden="true"></span>
           <span>Sẵn sàng</span>
         </div>
-        
+
+        <span class="sf-divider" aria-hidden="true"></span>
+
         <button
           id="btnNavOpenFolder"
           type="button"
-          class="flex items-center space-x-1.5 text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white transition"
+          class="sf-tool-btn"
           title="Mở thư mục lưu trữ video thành phẩm trong Windows Explorer"
         >
-          <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"></path></svg>
-          <span class="hidden sm:inline">Thư mục xuất</span>
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75A2 2 0 015.75 4.75h3.88a1.5 1.5 0 011.06.44l1.37 1.37a1.5 1.5 0 001.06.44h5.13a2 2 0 012 2v8.25a2 2 0 01-2 2H5.75a2 2 0 01-2-2V6.75z"/>
+          </svg>
+          <span class="sf-tool-label-collapsible">Thư mục xuất</span>
         </button>
 
         <button
           id="btnNavSettings"
           type="button"
-          class="flex items-center space-x-1.5 text-xs px-3.5 py-1.5 rounded-full bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 hover:text-white transition font-medium"
+          class="sf-tool-btn sf-tool-btn--accent"
           title="Mở bảng cài đặt hệ thống & GPU"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
           <span>Cài đặt</span>
         </button>
       </div>
@@ -128,7 +140,7 @@
   </header>
 
   <!-- MAIN CONTAINER -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+  <main class="sf-main space-y-6">
 
     <!-- WORKSPACE 1: SINGLE VIDEO WORKFLOW -->
     <div id="singleWorkflowSection" class="space-y-6">
@@ -1113,6 +1125,6 @@
   </div>
 
   <!-- JAVASCRIPT LOGIC -->
-  <script type="module" src="/js/app.js?v=2.9"></script>
+  <script type="module" src="/js/app.js?v=3.0"></script>
 </body>
 </html>

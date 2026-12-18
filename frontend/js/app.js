@@ -96,9 +96,15 @@ function appendLog(message, type = 'info') {
 }
 
 function updateConnectionStatus(state) {
-  if (state === 'ready') connectionStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Sẵn sàng</span>`;
-  else if (state === 'processing') connectionStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span><span class="text-amber-300 font-medium">Đang xử lý</span>`;
-  else connectionStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span><span class="text-slate-400">Chưa kết nối</span>`;
+  if (!connectionStatus) return;
+  connectionStatus.dataset.state = state;
+  if (state === 'ready') {
+    connectionStatus.innerHTML = `<span class="sf-status-dot sf-status-dot--ready" aria-hidden="true"></span><span>Sẵn sàng</span>`;
+  } else if (state === 'processing') {
+    connectionStatus.innerHTML = `<span class="sf-status-dot sf-status-dot--processing" aria-hidden="true"></span><span>Đang xử lý</span>`;
+  } else {
+    connectionStatus.innerHTML = `<span class="sf-status-dot sf-status-dot--offline" aria-hidden="true"></span><span>Chưa kết nối</span>`;
+  }
 }
 
 function updateProgress(percent, message, liveText = '', metrics = null) {
@@ -273,17 +279,17 @@ function switchWorkspace(tab) {
   if (tab === 'single') {
     singleWorkflowSection?.classList.remove('hidden');
     batchWorkflowSection?.classList.add('hidden');
-    tabBtnSingle?.classList.add('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnSingle?.classList.remove('text-slate-400');
-    tabBtnBatch?.classList.remove('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnBatch?.classList.add('text-slate-400');
+    tabBtnSingle?.classList.add('is-active');
+    tabBtnSingle?.setAttribute('aria-selected', 'true');
+    tabBtnBatch?.classList.remove('is-active');
+    tabBtnBatch?.setAttribute('aria-selected', 'false');
   } else if (tab === 'batch') {
     batchWorkflowSection?.classList.remove('hidden');
     singleWorkflowSection?.classList.add('hidden');
-    tabBtnBatch?.classList.add('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnBatch?.classList.remove('text-slate-400');
-    tabBtnSingle?.classList.remove('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnSingle?.classList.add('text-slate-400');
+    tabBtnBatch?.classList.add('is-active');
+    tabBtnBatch?.setAttribute('aria-selected', 'true');
+    tabBtnSingle?.classList.remove('is-active');
+    tabBtnSingle?.setAttribute('aria-selected', 'false');
     startBatchPolling();
   }
 }
