@@ -1,0 +1,88 @@
+# SubFlow AI — Phạm Vi Dự Án & Định Nghĩa MVP (Scope & MVP)
+
+Tài liệu này xác định rõ bài toán sản phẩm, phạm vi chức năng thực tế của phiên bản **MVP v2.1 Desktop**, các hạng mục đã cắt bỏ (Out-of-Scope), và lộ trình mở rộng sau khi ổn định hệ thống.
+
+---
+
+## 1. Tầm Nhìn & Bài Toán Sản Phẩm
+
+- **Đối tượng người dùng**: Content Creator, Video Editor, và Publisher sản xuất video ngắn (TikTok, Douyin, Facebook Reels, YouTube Shorts).
+- **Bài toán giải quyết**: Rút gọn quy trình thủ công 4–5 công cụ rời rạc (tách âm thanh $\rightarrow$ bóc phụ đề $\rightarrow$ dịch thuật $\rightarrow$ canh timestamp $\rightarrow$ ghép chữ trên CapCut/Premiere) thành **1 ứng dụng Desktop Windows duy nhất** theo cơ chế **Human-in-the-Loop** (AI xử lý tự động 80%, con người hiệu đính chuẩn xác trước khi xuất bản).
+- **Giá trị cốt lõi**:
+  1. **Chi phí bằng 0 cho lõi AI**: Bóc phụ đề ngoại tuyến bằng `faster-whisper` và dịch thuật miễn phí 3 tầng không cần thẻ tín dụng/API Key.
+  2. **Kiểm soát chính xác 100%**: Xem trước phụ đề nhảy theo từng khung hình (WYSIWYG) và chỉnh sửa từng câu/mốc thời gian trước khi nhúng cứng (Hardsub).
+  3. **Tương thích phần cứng linh hoạt**: Tự động khai thác GPU NVIDIA (`CUDA` + `h264_nvenc`), tự động lùi về `CPU (int8)` và `libx264` khi máy thiếu `cublas64_12.dll` hoặc không có card đồ họa rời.
+
+---
+
+## 2. Phạm Vi MVP v2.1 (In-Scope — Đang Hoạt Động Thật)
+
+### 2.1. Luồng xử lý Video Đơn lẻ (Single Video 2-Phase Pipeline)
+- Kéo/thả hoặc chọn tệp video cục bộ từ máy tính (`POST /api/upload`).
+- **Phase 1 (AI Processing)**:
+  - Trích xuất âm thanh `16kHz Mono MP3` qua FFmpeg (`extract_task.py`).
+  - Nhận diện giọng nói (`faster-whisper`) xuất `sub_chinese.srt`, hỗ trợ chỉ định tiếng Trung (`zh`) hoặc tự nhận diện (`auto`) (`transcribe_task.py`).
+  - Tự động xóa file `audio_goc.mp3` tạm thời sau khi bóc text (cấu hình qua `auto_cleanup_audio`).
+  - Dịch phụ đề tiếng Trung $\rightarrow$ tiếng Việt (`translate_task.py`) bằng **Bracket-Tagged Batching** (`25 câu/lô`) + hậu kiểm chữ Hán (`has_cjk`) + fallback 3 tầng (`clients5.google.com` $\rightarrow$ `googleapis GTX` $\rightarrow$ `MyMemory`). Tùy chọn `OpenAI GPT-4o mini` nếu cấu hình khóa `sk-...`.
+- **Pause & Review (Human-in-the-Loop ở 80%)**: Trả quyền cho người dùng biên tập kịch bản & style trên Studio Editor.
+- **Phase 2 (Hardsub Rendering)**:
+  - Nhúng phụ đề ASS lên video (`merge_task.py`), giữ nguyên 100% âm thanh gốc (`-c:a copy`), tự động dùng `h264_nvenc` hoặc fallback `libx264`.
+  - Cho phép **Quay lại chỉnh sửa & Re-render** nhanh (`POST /api/re-render` hoặc WebSocket) mà không cần chạy lại Phase 1.
+
+### 2.2. Trình Biên Tập Phụ Đề Tương Tác (Interactive Subtitle Studio)
+- Hiển thị chia đôi màn hình: Video Player Live Overlay (bên trái) & Danh sách Cue Cards (bên phải).
+- Tự động nhận diện tỷ lệ video dọc (`9:16`) / ngang (`16:9`) không viền đen.
+- Click thẻ câu $\rightarrow$ Video nhảy đúng mốc đầu câu và **tự động tạm dừng (Pause)**.
+- Thao tác thẻ: Play đoạn riêng, tăng/giảm mốc thời gian `±0.1s` (nút & phím `↑`/`↓`), `➕ Thêm` (tự động lấp khoảng trống và tịnh tiến câu sau nếu gap `< 0.8s`), `➕ Thêm ở đầu`, `✂️ Tách`, `🔗 Gộp`, `🗑️ Xóa`.
+- Chuyển đổi qua lại giữa **Cue Cards Mode** và **Raw SRT Mode**.
+- Tùy biến hiển thị WYSIWYG: Màu chữ (Hex/ASS BGR), Cỡ chữ (`14px–36px`), Lề đáy (`4%–35%`).
+- Xuất phụ đề mềm `.SRT` và `.VTT` về máy.
+
+### 2.3. Hàng Đợi Xử Lý Nhiều Video (Batch Processing Queue)
+- Upload nhiều video cùng lúc (`POST /api/batch/upload`) và chạy Phase 1 tuần tự trong nền (`BatchManager`).
+- Giám sát trạng thái từng video (`pending`, `processing`, `waiting_review`, `rendering`, `done`, `error`).
+- Render đơn lẻ non-blocking (`POST /api/batch/render-task`) hoặc render toàn bộ các video đã duyệt (`POST /api/batch/render-all`).
+
+### 2.4. Onboarding, Quản Lý Model Offline & Phần Cứng
+- **First-Run Wizard**: Tự động bật khi máy chưa cài model Whisper, cho phép tải `Base` (~145 MB) ngay trong app.
+- **Model Downloader Offline**: Tải các mô hình `tiny`, `base`, `small`, `medium` từ HuggingFace (tự fallback `hf-mirror.com`), hỗ trợ HTTP `Range` resume, đo tốc độ `MB/s` & `ETA`, lưu tại `%APPDATA%\SubFlowAI\models\`.
+- **Chẩn đoán & Cấu hình 6 Tabs**: Kiểm tra GPU, VRAM, NVENC và khả năng nạp thực tế `cublas64_12.dll`/`cublas64_11.dll` bằng `ctypes.CDLL`; quản lý cài đặt lưu tại `%APPDATA%\SubFlowAI\settings.json`.
+- **Lịch sử Dự án (History Drawer)**: Lưu và mở lại tối đa **50 dự án gần nhất**.
+- **Điều khiển Tiến trình**: Hủy tác vụ tức thì (`CANCEL` / `POST /api/pipeline/cancel` + `proc.kill()`) và đặt lại không gian làm việc.
+
+---
+
+## 3. Ngoài Phạm Vi MVP (Out-of-Scope — Đã Loại Bỏ)
+
+Các thành phần sau đã được xác định **nằm ngoài phạm vi MVP** và đã được dọn sạch khỏi mã nguồn/UI để tránh tính năng ảo:
+
+1. **Lồng tiếng / Thuyết minh AI (Text-to-Speech)**: Loại bỏ module `edge-tts` (`tts_task.py` cũ và endpoint `/api/config`). Dự án tập trung 100% vào giữ nguyên âm thanh gốc (`-c:a copy`) + phụ đề Hardsub/Softsub.
+2. **Tải video trực tiếp từ URL TikTok/Douyin**: Loại bỏ `download_task.py` (TikWM scraper) để tránh đứt gãy do cơ chế chống bot của nền tảng, chuyển hẳn sang nạp tệp video cục bộ.
+3. **Engine dịch thuật chưa triển khai**: Loại bỏ lựa chọn ảo **Google Gemini AI** và **DeepL API** khỏi giao diện Cài đặt (chỉ giữ Google+MyMemory và OpenAI GPT-4o mini).
+4. **Đa ngôn ngữ nguồn chưa tương thích engine dịch**: Tạm gỡ lựa chọn `en`, `ja`, `ko` khỏi UI do lớp kiểm tra `has_cjk()` và `MyMemoryTranslator` hiện tối ưu cho nguồn `zh` / `auto`.
+5. **Tự động xóa video nguồn sau render (`auto_cleanup_source_video`)**: Gỡ checkbox chưa có xử lý backend khỏi Tab Lưu trữ để đảm bảo trung thực với chức năng thực tế.
+6. **Xác thực người dùng đa tài khoản / Cloud SaaS**: SubFlow AI là ứng dụng Desktop đơn người dùng cục bộ.
+
+---
+
+## 4. Trạng Thái Hiện Tại & Lộ Trình Sau MVP
+
+### 4.1. Đánh giá hiện trạng (`v2.1`)
+- **Mức độ hoàn thiện tính năng MVP**: ~80% (luồng video đơn lẻ `zh → vi` chạy hoàn chỉnh E2E; Batch Mode & một số điểm cấu hình cần hardening trước khi phát hành rộng rãi).
+- **Các điểm đã vá trong đợt rà soát `v2.1` (16/12/2026)**:
+  - Sửa lỗi `faster-whisper` khi chọn ngôn ngữ `"auto"` (`transcribe_task.py` truyền `None` thay vì `"auto"`).
+  - Loại bỏ việc đóng gói nhầm `.env` chứa secret key trong `SubFlowAI.spec`.
+  - Đồng bộ `requirements.txt` (bổ sung `deep-translator`, `huggingface-hub`; gỡ `edge-tts`, `aiofiles`).
+  - Dọn sạch các tùy chọn ảo trên UI và dead code v1.
+
+### 4.2. Lộ trình tiếp theo
+- **Giai đoạn `v2.1.1` — Hardening & Ổn định Production**:
+  - Sửa `BatchManager.update_task_srt()` dùng `settings_manager.get_output_dir()` thay cho biến `OUTPUTS_DIR` chưa import (và kiểm tra `res.ok` ở frontend).
+  - Chuyển `DEFAULT_OUTPUTS_DIR` từ thư mục cài đặt sang `%USERPROFILE%\Videos\SubFlowAI` và bỏ xóa dữ liệu xuất khi gỡ cài đặt trong `installer.iss`.
+  - Đã hoàn tất: giao diện dùng bộ CSS cục bộ (`tokens.css`, `utilities.css`, `studio.css`, `app.css`) và font hệ thống Windows (Segoe UI Variable / Cascadia Mono); đã loại bỏ `cdn.tailwindcss.com` và Google Fonts nên chạy 100% khi không có Internet. Design system: nền charcoal trung tính + màu nhấn Playhead Teal `#14B8A6`.
+  - Sửa phục vụ `/outputs` động qua custom `FileResponse` (khắc phục 404 khi đổi `output_dir` trong phiên chạy), gán `lastOutputDir` cho nút *"Mở thư mục"*, và tách biệt WebSocket khi mở dự án từ History.
+  - Bổ sung bộ kiểm thử tự động `pytest` cho SRT parser, FFmpeg filter escaping, `BatchManager` và `SettingsManager`.
+- **Giai đoạn `v2.2` — Mở rộng Tính năng**:
+  - Hỗ trợ đầy đủ đa ngôn ngữ nguồn (`en`, `ja`, `ko`) kèm nhận diện ký tự không phụ thuộc riêng CJK.
+  - Tích hợp chính thức **Google Gemini AI** và **DeepL API** vào `translate_task.py` (kèm progress & cancel token).
+  - Hỗ trợ tùy chọn tự dọn video nguồn và dọn dự án cũ trong History Drawer.

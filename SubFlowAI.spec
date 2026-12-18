@@ -19,9 +19,6 @@ datas = [
     (str(project_dir / 'ffmpeg_bin'), 'ffmpeg_bin'),
 ]
 
-if (project_dir / '.env').exists():
-    datas.append((str(project_dir / '.env'), '.'))
-
 # Collect model engine data files (Faster-Whisper & CTranslate2)
 try:
     datas += collect_data_files('faster_whisper')
@@ -46,7 +43,6 @@ hiddenimports = [
     'uvicorn.protocols.websockets.auto',
     'uvicorn.lifespan',
     'uvicorn.lifespan.on',
-    'engineio.async_drivers.asgi',
     'fastapi',
     'fastapi.staticfiles',
     'starlette',

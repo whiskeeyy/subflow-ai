@@ -74,15 +74,21 @@ function updateHardwarePill(diag) {
 
   pill.classList.remove('hidden');
   if (diag.has_nvidia_gpu) {
-    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+    pill.dataset.hwMode = 'gpu';
+    dot.className = 'sf-hw-dot sf-hw-dot--gpu';
     const gpuShort = diag.gpu_name.replace('NVIDIA GeForce ', '').replace('NVIDIA ', '');
     const enc = diag.has_nvenc ? 'NVENC' : (diag.cuda_usable ? 'CUDA' : 'CPU');
-    text.textContent = `🟢 ${gpuShort} (${enc})`;
-    text.title = `GPU: ${diag.gpu_name} | VRAM: ${diag.vram_gb} GB | Encoder: ${diag.resolved_encoder} | AI: ${diag.resolved_device.toUpperCase()}`;
+    const tooltip = `GPU: ${diag.gpu_name} | VRAM: ${diag.vram_gb} GB | Encoder: ${diag.resolved_encoder} | AI: ${diag.resolved_device.toUpperCase()}`;
+    text.textContent = `${gpuShort} (${enc})`;
+    text.title = tooltip;
+    pill.title = tooltip;
   } else {
-    dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-    text.textContent = '🟡 CPU (int8)';
-    text.title = 'Hệ thống đang chạy trên CPU (chưa phát hiện GPU NVIDIA tương thích)';
+    pill.dataset.hwMode = 'cpu';
+    dot.className = 'sf-hw-dot sf-hw-dot--cpu';
+    const tooltip = 'Hệ thống đang chạy trên CPU (chưa phát hiện GPU NVIDIA tương thích)';
+    text.textContent = 'CPU (int8)';
+    text.title = tooltip;
+    pill.title = tooltip;
   }
 }
 
@@ -96,9 +102,6 @@ function populateSettingsForm(settings, diag) {
 
   const cleanAudioCb = document.getElementById('settingAutoCleanupAudio');
   if (cleanAudioCb) cleanAudioCb.checked = Boolean(settings.storage?.auto_cleanup_audio);
-
-  const cleanSourceCb = document.getElementById('settingAutoCleanupSource');
-  if (cleanSourceCb) cleanSourceCb.checked = Boolean(settings.storage?.auto_cleanup_source_video);
 
   // 2. AI Model & Language
   const modelInput = document.getElementById('settingWhisperModel');
@@ -499,8 +502,7 @@ async function handleSaveSettings() {
   const payload = {
     storage: {
       output_dir: document.getElementById('settingOutputDir')?.value.trim() || '',
-      auto_cleanup_audio: Boolean(document.getElementById('settingAutoCleanupAudio')?.checked),
-      auto_cleanup_source_video: Boolean(document.getElementById('settingAutoCleanupSource')?.checked)
+      auto_cleanup_audio: Boolean(document.getElementById('settingAutoCleanupAudio')?.checked)
     },
     ai: {
       whisper_model: document.getElementById('settingWhisperModel')?.value || 'base',

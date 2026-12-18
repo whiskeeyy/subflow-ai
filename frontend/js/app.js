@@ -83,22 +83,41 @@ const hwStatusPill = $('hwStatusPill');
 // --- Helpers ---
 function appendLog(message, type = 'info') {
   const time = new Date().toLocaleTimeString('vi-VN');
-  const div = document.createElement('div');
-  let colorClass = 'text-slate-300', tag = '[INFO]';
-  if (type === 'success') { colorClass = 'text-emerald-400 font-semibold'; tag = '[OK]'; }
-  if (type === 'warn') { colorClass = 'text-amber-400 font-semibold'; tag = '[ACTION]'; }
-  if (type === 'error') { colorClass = 'text-red-400 font-semibold'; tag = '[ERROR]'; }
-  if (type === 'system') { colorClass = 'text-indigo-400'; tag = '[TASK]'; }
-  div.className = `${colorClass} break-words`;
-  div.innerHTML = `<span class="text-slate-400">[${time}]</span> <span class="opacity-75">${tag}</span> ${message}`;
-  terminalLogs.appendChild(div);
+  const line = document.createElement('div');
+  let typeClass = 'sf-log-line--info', tag = '[INFO]';
+  if (type === 'success') { typeClass = 'sf-log-line--success'; tag = '[OK]'; }
+  else if (type === 'warn') { typeClass = 'sf-log-line--warn'; tag = '[ACTION]'; }
+  else if (type === 'error') { typeClass = 'sf-log-line--error'; tag = '[ERROR]'; }
+  else if (type === 'system') { typeClass = 'sf-log-line--system'; tag = '[TASK]'; }
+  line.className = `sf-log-line ${typeClass}`;
+
+  const timeEl = document.createElement('span');
+  timeEl.className = 'sf-log-time';
+  timeEl.textContent = `[${time}]`;
+
+  const tagEl = document.createElement('span');
+  tagEl.className = 'sf-log-tag';
+  tagEl.textContent = tag;
+
+  const msgEl = document.createElement('span');
+  msgEl.className = 'sf-log-msg';
+  msgEl.textContent = String(message ?? '');
+
+  line.append(timeEl, tagEl, msgEl);
+  terminalLogs.appendChild(line);
   terminalLogs.scrollTop = terminalLogs.scrollHeight;
 }
 
 function updateConnectionStatus(state) {
-  if (state === 'ready') connectionStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Sẵn sàng</span>`;
-  else if (state === 'processing') connectionStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span><span class="text-amber-300 font-medium">Đang xử lý</span>`;
-  else connectionStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span><span class="text-slate-400">Chưa kết nối</span>`;
+  if (!connectionStatus) return;
+  connectionStatus.dataset.state = state;
+  if (state === 'ready') {
+    connectionStatus.innerHTML = `<span class="sf-status-dot sf-status-dot--ready" aria-hidden="true"></span><span>Sẵn sàng</span>`;
+  } else if (state === 'processing') {
+    connectionStatus.innerHTML = `<span class="sf-status-dot sf-status-dot--processing" aria-hidden="true"></span><span>Đang xử lý</span>`;
+  } else {
+    connectionStatus.innerHTML = `<span class="sf-status-dot sf-status-dot--offline" aria-hidden="true"></span><span>Chưa kết nối</span>`;
+  }
 }
 
 function updateProgress(percent, message, liveText = '', metrics = null) {
@@ -157,12 +176,12 @@ function setProcessingState(isProcessing) {
 function setSubmittingState(isSubmitting, isReRender = false) {
   if (isSubmitting) {
     btnConfirmSrt.disabled = true;
-    btnConfirmSrt.innerHTML = `<svg class="animate-spin w-4 h-4 text-white inline-block mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span>Đang tiến hành nhúng phụ đề bằng FFmpeg...</span>`;
+    btnConfirmSrt.innerHTML = `<svg class="sf-btn-spinner animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span>Đang tiến hành nhúng phụ đề bằng FFmpeg...</span>`;
   } else {
     btnConfirmSrt.disabled = false;
     btnConfirmSrt.innerHTML = isReRender
-      ? `<span>🎬 Cập nhật & Nhúng lại phụ đề</span><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>`
-      : `<span>🎬 Xác nhận & Nhúng phụ đề vào Video</span><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>`;
+      ? `<span>Cập nhật &amp; nhúng lại phụ đề</span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`
+      : `<span>Xác nhận &amp; nhúng phụ đề vào video</span><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
   }
 }
 
@@ -193,7 +212,8 @@ const { connectWebSocket, sendPhase2, cancelPipeline } = initPipeline({
   subColorPicker, subFontSizeSlider, subMarginVSlider, previewVideoWrapper,
   setCurrentTaskId: (id) => { currentTaskId = id; },
   getCurrentTaskId: () => currentTaskId,
-  setOriginalAiSrt: (srt) => { originalAiSrt = srt; }
+  setOriginalAiSrt: (srt) => { originalAiSrt = srt; },
+  setLastOutputDir: (dir) => { lastOutputDir = dir || ''; }
 });
 
 // --- Active Task Control: Cancel & Reset Workspace ---
@@ -212,11 +232,16 @@ btnCancelTask?.addEventListener('click', async () => {
 
 btnResetWorkspace?.addEventListener('click', () => {
   selectedFile = null;
+  lastOutputDir = '';
   if (videoFileInput) videoFileInput.value = '';
+  if (outputDirPath) outputDirPath.textContent = '';
+  dropzone?.classList.remove('has-file', 'is-dragover');
   fileSelectedBadge.classList.add('hidden');
   progressSection.classList.add('hidden');
   srtEditorSection.classList.add('hidden');
   resultCard.classList.add('hidden');
+  if (progressMetricTime) progressMetricTime.textContent = '00:00 / 00:00';
+  if (progressMetricSpeed) progressMetricSpeed.textContent = '--';
   setProcessingState(false);
   try { previewPlayer.pause(); previewPlayer.src = ''; } catch(e) {}
   try { finalVideoPlayer.pause(); finalVideoPlayer.src = ''; } catch(e) {}
@@ -273,17 +298,17 @@ function switchWorkspace(tab) {
   if (tab === 'single') {
     singleWorkflowSection?.classList.remove('hidden');
     batchWorkflowSection?.classList.add('hidden');
-    tabBtnSingle?.classList.add('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnSingle?.classList.remove('text-slate-400');
-    tabBtnBatch?.classList.remove('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnBatch?.classList.add('text-slate-400');
+    tabBtnSingle?.classList.add('is-active');
+    tabBtnSingle?.setAttribute('aria-selected', 'true');
+    tabBtnBatch?.classList.remove('is-active');
+    tabBtnBatch?.setAttribute('aria-selected', 'false');
   } else if (tab === 'batch') {
     batchWorkflowSection?.classList.remove('hidden');
     singleWorkflowSection?.classList.add('hidden');
-    tabBtnBatch?.classList.add('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnBatch?.classList.remove('text-slate-400');
-    tabBtnSingle?.classList.remove('bg-slate-800', 'text-white', 'font-semibold', 'border-slate-700', 'shadow-sm');
-    tabBtnSingle?.classList.add('text-slate-400');
+    tabBtnBatch?.classList.add('is-active');
+    tabBtnBatch?.setAttribute('aria-selected', 'true');
+    tabBtnSingle?.classList.remove('is-active');
+    tabBtnSingle?.setAttribute('aria-selected', 'false');
     startBatchPolling();
   }
 }
@@ -402,16 +427,22 @@ window.addEventListener('history:edit', async (e) => {
 
 // --- Dropzone ---
 dropzone.addEventListener('click', () => videoFileInput.click());
+dropzone.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    videoFileInput.click();
+  }
+});
 dropzone.addEventListener('dragover', (e) => {
   e.preventDefault();
-  dropzone.classList.add('border-indigo-500', 'bg-indigo-500/5');
+  dropzone.classList.add('is-dragover');
 });
 dropzone.addEventListener('dragleave', () => {
-  dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+  dropzone.classList.remove('is-dragover');
 });
 dropzone.addEventListener('drop', (e) => {
   e.preventDefault();
-  dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+  dropzone.classList.remove('is-dragover');
   if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
     if (e.dataTransfer.files.length > 1) {
       switchWorkspace('batch');
@@ -442,6 +473,7 @@ function handleFileSelect(file) {
   selectedFileName.textContent = file.name;
   selectedFileSize.textContent = `(${sizeMb} MB)`;
   fileSelectedBadge.classList.remove('hidden');
+  dropzone.classList.add('has-file');
   appendLog(`Đã chọn: ${file.name} (${sizeMb} MB)`, 'info');
   showToast(`Đã chọn: ${file.name} (${sizeMb} MB)`, 'info', 2500);
 }
@@ -575,11 +607,15 @@ btnBackToEditor.addEventListener('click', () => {
 
 // --- Open Folder ---
 btnOpenFolder.addEventListener('click', async () => {
-  if (!lastOutputDir) return;
+  const targetDir = lastOutputDir || outputDirPath?.textContent?.trim() || getSettings()?.storage?.output_dir || '';
+  if (!targetDir) {
+    showToast('Chưa có đường dẫn thư mục đầu ra.', 'warning');
+    return;
+  }
   try {
-    const res = await fetch(`/api/open-folder?path=${encodeURIComponent(lastOutputDir)}`);
+    const res = await fetch(`/api/open-folder?path=${encodeURIComponent(targetDir)}`);
     if (!res.ok) throw new Error((await res.json()).detail);
-    appendLog(`Đã mở thư mục: ${lastOutputDir}`, 'success');
+    appendLog(`Đã mở thư mục: ${targetDir}`, 'success');
   } catch(err) {
     appendLog(`Lỗi: ${err.message}`, 'error');
   }

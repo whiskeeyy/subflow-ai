@@ -1,0 +1,84 @@
+/* ==========================================================================
+   SubFlow AI Studio — Design Tokens (Part 1: Offline Desktop Foundation)
+   Neutral broadcast-monitor graphite palette + Playhead Teal accent
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Core Base Palette (6 named studio tokens) */
+  --sf-canvas: #111215;         /* Deep Studio Graphite — app backdrop */
+  --sf-surface: #181A1F;        /* Console Deck — navbar, panels, drawers */
+  --sf-elevated: #21242B;       /* Control Well — buttons, inputs, chips */
+  --sf-elevated-hover: #282C35; /* Control Well hover state */
+  --sf-border: #2C303A;         /* Hairline Bezel — 1px structural borders */
+  --sf-border-strong: #383D4A;  /* Emphasized control edge */
+
+  /* Typography Ink Hierarchy */
+  --sf-ink: #ECEEF2;            /* Broadcast White (>= 13:1 on surface) */
+  --sf-ink-secondary: #C5CAD4;  /* Secondary readable copy */
+  --sf-ink-muted: #969DAB;      /* Muted labels & inactive tabs */
+  --sf-ink-dim: #788091;        /* Technical captions & AA-safe metadata */
+
+  /* Brand & Playhead Accent */
+  --sf-accent: #14B8A6;         /* Playhead Teal — active workspace & focus */
+  --sf-accent-hover: #2DD4BF;   /* Brightened teal on interactive hover */
+  --sf-accent-active: #0D9488;  /* Pressed teal control state */
+  --sf-accent-on: #081312;      /* AAA dark ink on solid #14B8A6 CTA (8.05:1) */
+  --sf-accent-ink: #5EEAD4;     /* High-contrast teal ink on dark tint */
+  --sf-accent-tint: rgba(20, 184, 166, 0.12);
+  --sf-accent-tint-hover: rgba(20, 184, 166, 0.20);
+  --sf-accent-border: rgba(20, 184, 166, 0.32);
+  --sf-accent-border-hover: rgba(45, 212, 191, 0.48);
+
+  /* Semantic Telemetry (strictly reserved for system state) */
+  --sf-ok: #22C58B;
+  --sf-ok-tint: rgba(34, 197, 139, 0.12);
+  --sf-ok-border: rgba(34, 197, 139, 0.34);
+  --sf-warn: #EAB308;
+  --sf-danger: #EF4444;
+  --sf-danger-tint: rgba(239, 68, 68, 0.11);
+  --sf-danger-border: rgba(239, 68, 68, 0.30);
+  --sf-danger-ink: #FCA5A5;
+  --sf-offline: #6C7382;
+
+  /* 100% Offline Windows Native Font Stacks */
+  --sf-font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --sf-font-mono: 'Cascadia Mono', 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing Scale (4px base grid) */
+  --sf-space-1: 4px;
+  --sf-space-2: 8px;
+  --sf-space-3: 12px;
+  --sf-space-4: 16px;
+  --sf-space-5: 20px;
+  --sf-space-6: 24px;
+
+  /* Desktop NLE Radii */
+  --sf-radius-sm: 6px;
+  --sf-radius-md: 10px;
+  --sf-radius-lg: 14px;
+  --sf-radius-full: 9999px;
+
+  /* App Shell Layout Geometry */
+  --sf-header-h: 52px;
+  --sf-control-h: 32px;
+  --sf-main-max: 1200px;
+
+  /* Elevation & Shadows */
+  --sf-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --sf-shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.36);
+
+  /* Z-Index Scale */
+  --sf-z-header: 40;
+  --sf-z-modal: 50;
+  --sf-z-wizard: 60;
+  --sf-z-drawer-backdrop: 199;
+  --sf-z-drawer: 200;
+  --sf-z-toast: 250;
+
+  /* Motion */
+  --sf-ease: cubic-bezier(0.2, 0, 0, 1);
+  --sf-dur-fast: 140ms;
+  --sf-dur-base: 200ms;
+}

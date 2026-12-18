@@ -1,0 +1,107 @@
+# SubFlow AI — Phân Quyền, Bảo Mật Cơ Bản & Cấu Hình Môi Trường
+
+Tài liệu này quy định mô hình phân quyền trên máy tính cục bộ, các biện pháp bảo mật cơ bản khi phát triển/đóng gói, và chi tiết cấu hình môi trường vận hành của **SubFlow AI (v2.1 Desktop)**.
+
+> **Giao diện offline**: Frontend không gọi CDN nào (đã bỏ `cdn.tailwindcss.com` và Google Fonts); toàn bộ CSS nằm trong `frontend/css/`, font dùng font hệ thống Windows.
+
+---
+
+## 1. Phân Quyền & Mô Hình Tin Cậy (Permissions & Trust Model)
+
+### 1.1. Đặc thù Ứng dụng Cục bộ (Local Single-User Desktop)
+- **Không có hệ thống xác thực tài khoản / RBAC phía server**: SubFlow AI chạy hoàn toàn cục bộ trên máy cá nhân của người dùng (`127.0.0.1`), không lưu trữ dữ liệu nhiều người dùng trên cloud.
+- **Ranh giới mạng (Network Binding)**:
+  - Ở **Desktop Mode** (`main_desktop.py`): Máy chủ FastAPI/Uvicorn chỉ bind vào loopback nội bộ **`127.0.0.1`** với cổng ngẫu nhiên do hệ điều hành cấp phát (`socket.bind(("127.0.0.1", 0))`). Không mở cổng ra mạng LAN/Internet.
+  - Ở **Dev Web Mode** (`run.bat` / `run.ps1`): Chạy `uvicorn --host 0.0.0.0 --port 8000` phục vụ phát triển và kiểm thử trên trình duyệt nội bộ.
+
+### 1.2. Phân Tách Đặc Quyền Hệ Điều Hành (Windows Privileges)
+| Giai đoạn | Quyền thực thi | Vị trí ghi dữ liệu | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| **Cài đặt (`SubFlowAI_Setup_v2.1.exe`)** | `PrivilegesRequired=admin` (`installer.iss`) | `{autopf}\SubFlow AI` (`C:\Program Files\SubFlow AI`) | Chỉ cần quyền Admin khi cài/gỡ phần mềm vào `Program Files`. |
+| **Vận hành (`SubFlowAI.exe`)** | Standard User (Không cần Admin) | `%APPDATA%\SubFlowAI\` (`settings.json`, `models\`) | Mọi dữ liệu cấu hình và mô hình AI đều ghi trong vùng hồ sơ người dùng. |
+| **Thư mục xuất Video (`output_dir`)** | Quyền ghi của User hiện tại | Cấu hình trong Settings Tab Lưu trữ | **Khuyến nghị quan trọng**: Khi chạy bản cài vào `C:\Program Files`, người dùng cần trỏ `output_dir` ra thư mục thuộc quyền ghi của user (ví dụ `D:\Videos\SubFlowAI` hoặc `%USERPROFILE%\Videos`) để tránh lỗi `Access Denied` và tránh bị xóa khi gỡ cài đặt. *(Phiên bản `v2.1.1` sẽ đổi mặc định sang `%USERPROFILE%\Videos\SubFlowAI`).* |
+
+---
+
+## 2. Bảo Mật Cơ Bản (Basic Security Controls)
+
+### 2.1. Quản Lý Bí Mật & API Key (Secret Hygiene)
+1. **Không đóng gói `.env` vào bản phát hành**:
+   - Tệp `.env` chứa khóa cá nhân được khai báo trong `.gitignore` để không bao giờ đẩy lên Git.
+   - Cấu hình `SubFlowAI.spec` **không thu thập tệp `.env`** vào gói PyInstaller nhằm ngăn chặn rò rỉ khóa API khi phân phối file `.exe`.
+   - Tài liệu `.env.example` chỉ lưu giá trị mẫu giữ chỗ (`your_openai_api_key_here`).
+2. **Lưu trữ API Key phía người dùng**:
+   - API Key (tùy chọn khi dùng OpenAI GPT-4o mini) do người dùng tự nhập trong Tab *Dịch thuật* được ẩn dưới input `type="password"` và lưu cục bộ tại `%APPDATA%\SubFlowAI\settings.json`.
+   - Khóa chỉ được gửi qua HTTPS trực tiếp tới `api.openai.com` khi người dùng chọn engine `openai`.
+
+### 2.2. Phòng Chống Path Traversal & Thực Thi Lệnh An Toàn
+- **Kiểm soát đường dẫn `GET /api/open-folder`**:
+  - `backend/app.py` gọi `Path(path).resolve()` và kiểm tra đường dẫn mục tiêu phải nằm trong `settings_manager.get_output_dir().resolve()` trước khi gọi `os.startfile()` / `open` / `xdg-open`.
+- **Thực thi Subprocess không qua Shell (`shell=False`)**:
+  - Toàn bộ tiến trình con (`ffmpeg`, `ffprobe`, `nvidia-smi`, `powershell.exe` hộp thoại chọn thư mục) được gọi bằng mảng đối số `list[str]` (không nối chuỗi shell) kèm cờ `subprocess.CREATE_NO_WINDOW` trên Windows.
+- **Ghi tệp cấu hình nguyên tử (Atomic Write)**:
+  - `SettingsManager.save_settings()` ghi ra tệp tạm `settings.json.tmp` trước khi dùng `os.replace()` thay thế `settings.json`, phòng tránh hỏng cấu hình khi mất điện hoặc tắt app đột ngột.
+
+### 2.3. Các Hạng Mục Gia Cố Bảo Mật Đã Ghi Nhận cho `v2.1.1`
+- Thu hẹp `CORSMiddleware(allow_origins=["*"])` trong `backend/app.py` về danh sách loopback `http://127.0.0.1:*` / `http://localhost:*` ở chế độ Desktop.
+- Nâng cấp kiểm tra tiền tố đường dẫn trong `/api/open-folder` từ `str(target).startswith(...)` sang `target.is_relative_to(base_outputs)`.
+- Bổ sung hàm escape HTML trước khi render nội dung phụ đề/tên file vào `innerHTML` trong `editor.js`, `batch.js`, `history.js`.
+
+---
+
+## 3. Môi Trường Vận Hành & Cấu Hình (Environment & Configuration)
+
+### 3.1. So Sánh 3 Chế Độ Vận Hành
+| Thuộc tính | Dev Web Mode (`run.bat` / `run.ps1`) | Dev Desktop Mode (`main_desktop.py`) | Packaged Desktop (`.exe` / Installer) |
+| :--- | :--- | :--- | :--- |
+| **Entrypoint** | `uvicorn backend.app:app` | `python main_desktop.py` | `SubFlowAI.exe` (PyInstaller `--onedir`) |
+| **Giao diện hiển thị** | Trình duyệt Web (`http://localhost:8000`) | Cửa sổ PyWebView (Edge WebView2) | Cửa sổ PyWebView (Edge WebView2) |
+| **Host & Port** | `0.0.0.0:8000` (có `--reload`) | `127.0.0.1:<OS ephemeral port>` | `127.0.0.1:<OS ephemeral port>` |
+| **FFmpeg** | Tìm trong `ffmpeg_bin/` hoặc `PATH` | Tự động ưu tiên `ffmpeg_bin/` | Đóng gói sẵn bên trong `_internal/ffmpeg_bin/` |
+| **Yêu cầu Runtime** | Python 3.10+, `venv`, FFmpeg | Windows 10/11 + Edge WebView2 Runtime | Windows 10/11 (64-bit) + Edge WebView2 Runtime |
+
+### 3.2. Cấu Trúc Tệp Cấu Hình Chính (`%APPDATA%\SubFlowAI\settings.json`)
+
+Khi thiếu tệp hoặc thiếu khóa, `SettingsManager` tự động hợp nhất với schema mặc định (`DEFAULT_SETTINGS`):
+
+```json
+{
+  "storage": {
+    "output_dir": "D:\\DVRT\\outputs",
+    "auto_cleanup_audio": true
+  },
+  "ai": {
+    "whisper_model": "base",
+    "device": "auto",
+    "language": "zh"
+  },
+  "hardware": {
+    "encoder": "auto",
+    "gpu_device_id": 0
+  },
+  "translation": {
+    "engine": "google_gtx",
+    "api_key": ""
+  },
+  "subtitle_preset": {
+    "color_bgr": "&H0000FFFF&",
+    "font_size": 20,
+    "margin_v": 140,
+    "font_name": "Arial Black"
+  }
+}
+```
+
+#### Diễn giải các giá trị hợp lệ:
+- `storage.auto_cleanup_audio`: `true` (khuyên dùng) sẽ xóa `audio_goc.mp3` ngay sau khi `faster-whisper` hoàn tất.
+- `ai.whisper_model`: `"tiny"` | `"base"` (mặc định) | `"small"` | `"medium"`.
+- `ai.device`: `"auto"` (ưu tiên CUDA nếu nạp được `cublas64`, ngược lại CPU `int8`) | `"cuda"` | `"cpu"`.
+- `ai.language`: `"zh"` (mặc định tiếng Trung) | `"auto"` (tự nhận diện — truyền `None` cho Whisper).
+- `hardware.encoder`: `"auto"` (ưu tiên `h264_nvenc` nếu phát hiện hỗ trợ, ngược lại `libx264`) | `"h264_nvenc"` | `"libx264"`.
+- `translation.engine`: `"google_gtx"` (Engine miễn phí 3 tầng Google + MyMemory) | `"openai"` (`gpt-4o-mini`, yêu cầu `api_key` bắt đầu bằng `sk-`).
+- `subtitle_preset`: Lưu kiểu chữ mặc định theo chuẩn ASS (`&H00BBGGRR&`).
+
+### 3.3. Biến Môi Trường Tùy Chọn (`.env`)
+Tệp `.env` tại thư mục gốc là **tùy chọn** cho môi trường lập trình (không bắt buộc để chạy app):
+- `OPENAI_API_KEY`: Khóa OpenAI dự phòng trên môi trường dev (chỉ dùng nếu engine là `openai`).
+- `HOST`, `PORT`, `DEBUG`: Biến cấu hình tham khảo trong `backend/config.py` (mặc định `0.0.0.0`, `8000`, `False`).

@@ -18,10 +18,6 @@ import asyncio
 from backend.config import (
     FRONTEND_DIR,
     OPENAI_API_KEY,
-    VOICE_OPTIONS,
-    RATE_OPTIONS,
-    DEFAULT_VOICE,
-    DEFAULT_RATE
 )
 from backend.settings_manager import settings_manager, diagnose_system
 from backend.workflows.video_pipeline import VideoRepurposePipeline
@@ -32,7 +28,7 @@ from backend.model_downloader import model_downloader
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("backend.app")
 
-app = FastAPI(title="SubFlow AI", version="2.0.0")
+app = FastAPI(title="SubFlow AI", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -44,20 +40,6 @@ app.add_middleware(
 
 # Mount outputs directory so browser can stream preview audio/video
 app.mount("/outputs", StaticFiles(directory=str(settings_manager.get_output_dir())), name="outputs")
-
-
-@app.get("/api/config")
-async def get_config():
-    """
-    Returns app configuration, voice options, and checks whether OPENAI_API_KEY is configured.
-    """
-    return {
-        "voices": VOICE_OPTIONS,
-        "rates": RATE_OPTIONS,
-        "default_voice": DEFAULT_VOICE,
-        "default_rate": DEFAULT_RATE,
-        "openai_configured": bool(OPENAI_API_KEY and not OPENAI_API_KEY.startswith("your_openai")),
-    }
 
 
 from backend.history_store import load_history, upsert_history, create_task_entry, mark_task_done

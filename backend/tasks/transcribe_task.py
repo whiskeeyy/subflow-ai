@@ -114,9 +114,10 @@ def transcribe_audio(
     model = get_whisper_model()
     settings = settings_manager.get_settings()
     lang = settings.get("ai", {}).get("language", "zh")
+    whisper_lang = None if not lang or lang == "auto" else lang
 
     def _execute_transcribe(active_model: WhisperModel) -> Tuple[list, float]:
-        segments, info = active_model.transcribe(str(path), language=lang)
+        segments, info = active_model.transcribe(str(path), language=whisper_lang)
         total_dur = float(info.duration) if info and info.duration else 0.0
 
         entries = []

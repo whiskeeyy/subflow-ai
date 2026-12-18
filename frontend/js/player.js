@@ -30,10 +30,10 @@ export function initPlayer({ previewPlayer, previewVideoWrapper, subOverlay, vid
       if (activeCue.id !== getLastActiveCueId()) {
         setLastActiveCueId(activeCue.id);
         cueCardsContainer.querySelectorAll('.cue-card').forEach(el =>
-          el.classList.remove('ring-2', 'ring-indigo-500', 'border-indigo-500', 'bg-indigo-950/20'));
+          el.classList.remove('is-active'));
         const activeCardEl = cueCardsContainer.querySelector(`.cue-card[data-id="${activeCue.id}"]`);
         if (activeCardEl) {
-          activeCardEl.classList.add('ring-2', 'ring-indigo-500', 'border-indigo-500', 'bg-indigo-950/20');
+          activeCardEl.classList.add('is-active');
           activeCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
       }
@@ -43,7 +43,7 @@ export function initPlayer({ previewPlayer, previewVideoWrapper, subOverlay, vid
       if (getLastActiveCueId() !== null) {
         setLastActiveCueId(null);
         cueCardsContainer.querySelectorAll('.cue-card').forEach(el =>
-          el.classList.remove('ring-2', 'ring-indigo-500', 'border-indigo-500', 'bg-indigo-950/20'));
+          el.classList.remove('is-active'));
       }
     }
   });
