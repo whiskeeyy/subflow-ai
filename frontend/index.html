@@ -7,10 +7,10 @@
   <link rel="icon" type="image/x-icon" href="/assets/logo.ico" />
 
   <!-- Offline Desktop Studio Stylesheets (Zero CDN) -->
-  <link rel="stylesheet" href="/css/tokens.css?v=3.1" />
-  <link rel="stylesheet" href="/css/utilities.css?v=3.1" />
-  <link rel="stylesheet" href="/css/studio.css?v=3.1" />
-  <link rel="stylesheet" href="/css/app.css?v=3.1" />
+  <link rel="stylesheet" href="/css/tokens.css?v=3.2" />
+  <link rel="stylesheet" href="/css/utilities.css?v=3.2" />
+  <link rel="stylesheet" href="/css/studio.css?v=3.2" />
+  <link rel="stylesheet" href="/css/app.css?v=3.2" />
 </head>
 
 <body class="sf-body">
@@ -318,42 +318,36 @@
       </section>
     </div>
 
-    <!-- XEM TRƯỚC VIDEO & HIỆU ĐÍNH PHỤ ĐỀ (Revealed when ACTION_REQUIRED) -->
-    <section id="srtEditorSection" class="bg-slate-900 border-2 border-indigo-500/40 rounded-2xl p-6 space-y-5 hidden shadow-2xl relative">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-        <div class="flex items-center space-x-2">
-          <span class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
-          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-100 flex items-center space-x-2">
-            <span>2. Xem trước Video & Hiệu đính Phụ đề (Interactive Subtitle Editor)</span>
-          </h2>
+    <!-- INTERACTIVE SUBTITLE STUDIO (Revealed when ACTION_REQUIRED) -->
+    <section id="srtEditorSection" class="sf-panel sf-editor-panel hidden">
+      <div class="sf-panel-head">
+        <div class="sf-panel-title-group">
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2.75" y="4.75" width="18.5" height="14.5" rx="2.25"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 13.25h4.5m2.5 0h3.5m-10.5 3h7.5"/>
+          </svg>
+          <h2 class="sf-panel-title">Biên tập phụ đề &amp; xem trước</h2>
         </div>
-        <span class="text-xs bg-indigo-500/10 text-indigo-300 px-3 py-1 rounded-full border border-indigo-500/20 font-medium">
-          Xem trước thời gian thực
-        </span>
+        <span class="sf-mono-chip">Đồng bộ thời gian thực</span>
       </div>
 
-      <!-- 2-COLUMN GRID (Video Player Left | Cue Cards Editor Right) -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        
-        <!-- LEFT COLUMN: HTML5 Video Player + Subtitle Overlay -->
-        <div class="space-y-2 sticky top-20">
-          <div class="flex items-center justify-between text-xs text-slate-400">
-            <span class="font-medium flex items-center space-x-1.5 text-slate-300">
-              <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
-              </svg>
-              <span>Xem trước Video & Phụ đề trực tiếp:</span>
-            </span>
-            <span id="videoRatioBadge" class="text-[11px] text-slate-400 font-mono bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700">Tự động nhận tỷ lệ</span>
+      <!-- 2-COLUMN NLE SPLIT WORKSPACE (Reference Monitor Left | Cue Timeline Right) -->
+      <div class="sf-editor-grid">
+
+        <!-- LEFT COLUMN: Reference Video Monitor + Live Subtitle Overlay -->
+        <div class="sf-editor-monitor-col">
+          <div class="sf-monitor-head">
+            <span class="sf-monitor-label">Màn hình tham chiếu</span>
+            <span id="videoRatioBadge" class="sf-mono-chip">Tự động nhận tỷ lệ</span>
           </div>
 
           <!-- Dynamic Aspect Video Wrapper (Zero Letterboxing, 100% WYSIWYG) -->
-          <div class="flex items-center justify-center bg-slate-950/80 p-2 sm:p-2.5 rounded-2xl border border-slate-800/80 shadow-2xl min-h-[220px]">
-            <div id="previewVideoWrapper" class="relative rounded-xl overflow-hidden bg-black max-h-[460px] shadow-2xl flex items-center justify-center transition-all duration-200" style="max-width: 100%;">
-              <video id="previewPlayer" controls playsinline class="max-h-[460px] max-w-full block object-contain"></video>
+          <div class="sf-monitor-stage">
+            <div id="previewVideoWrapper" class="sf-preview-wrapper">
+              <video id="previewPlayer" controls playsinline class="sf-preview-video"></video>
               <div
                 id="subOverlay"
-                class="absolute left-3 right-3 text-center pointer-events-none font-bold select-none transition-all duration-75 z-10"
+                class="sf-sub-overlay"
                 style="
                   font-family: Arial, sans-serif;
                   text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 2px 6px rgba(0,0,0,0.8);
@@ -365,114 +359,124 @@
               ></div>
             </div>
           </div>
-          <div class="flex items-center justify-between text-[11px] text-slate-500 px-1">
-            <span>💡 Bấm thẻ phụ đề để nhảy mốc video</span>
-            <span id="previewResText" class="font-mono text-slate-400"></span>
+
+          <div class="sf-monitor-foot">
+            <span class="sf-monitor-hint">Nhấp thẻ phụ đề để nhảy mốc khung hình</span>
+            <span id="previewResText" class="sf-monitor-res"></span>
           </div>
         </div>
 
-        <!-- RIGHT COLUMN: Interactive Subtitle Cue Cards & Controls -->
-        <div class="space-y-4 flex flex-col justify-between">
-          
-          <!-- Cue Editor Header & Utilities -->
-          <div class="space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex items-center space-x-2">
-                <span id="cueCountBadge" class="font-semibold px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[11px]">
-                  0 câu phụ đề
+        <!-- RIGHT COLUMN: Cue Toolbar, Cue Cards / Raw SRT & WYSIWYG Parameter Deck -->
+        <div class="sf-editor-timeline-col">
+
+          <!-- Unified Cue Editor Toolbar -->
+          <div class="sf-editor-toolbar">
+            <div class="sf-toolbar-group">
+              <span id="cueCountBadge" class="sf-mono-chip sf-mono-chip--accent">0 câu phụ đề</span>
+              <button
+                type="button"
+                id="btnAddCueTop"
+                class="sf-mini-btn sf-mini-btn--accent"
+                title="Thêm một câu phụ đề rỗng ở đầu danh sách (trước câu #01)"
+              >
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/>
+                </svg>
+                <span>Thêm ở đầu</span>
+              </button>
+              <button
+                type="button"
+                id="btnToggleEditorMode"
+                class="sf-mini-btn"
+                aria-pressed="false"
+                title="Chuyển đổi giữa chế độ thẻ và mã nguồn SRT"
+              >
+                <span id="toggleModeIcon" class="sf-mini-icon" aria-hidden="true">
+                  <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3m-5-9l-2 12"/>
+                  </svg>
                 </span>
-                <button
-                  type="button"
-                  id="btnAddCueTop"
-                  class="text-[11px] px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition flex items-center space-x-1"
-                  title="Thêm một câu phụ đề rỗng ở đầu danh sách (trước câu #1)"
-                >
-                  <span>➕ Thêm ở đầu</span>
-                </button>
-                <button
-                  type="button"
-                  id="btnToggleEditorMode"
-                  class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center space-x-1"
-                  title="Chuyển đổi giữa chế độ thẻ và mã nguồn SRT"
-                >
-                  <span id="toggleModeIcon">📄</span>
-                  <span id="toggleModeText">Chế độ mã nguồn (Raw)</span>
-                </button>
-              </div>
-
-              <!-- Export and Reset buttons -->
-              <div class="flex items-center space-x-1.5">
-                <button
-                  type="button"
-                  id="btnExportSrt"
-                  class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 hover:border-emerald-500/40 transition flex items-center space-x-1 font-medium"
-                  title="Tải phụ đề định dạng .SRT về máy"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                  <span>Tải .SRT</span>
-                </button>
-                <button
-                  type="button"
-                  id="btnExportVtt"
-                  class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-400 border border-slate-700 hover:border-teal-500/40 transition flex items-center space-x-1 font-medium"
-                  title="Tải phụ đề định dạng .VTT về máy"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                  <span>Tải .VTT</span>
-                </button>
-                <button
-                  type="button"
-                  id="btnResetSrt"
-                  class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 transition"
-                  title="Khôi phục lại bản dịch gốc của AI"
-                >
-                  ↺ Khôi phục gốc
-                </button>
-              </div>
+                <span id="toggleModeText">Mã nguồn SRT</span>
+              </button>
             </div>
 
-            <!-- View 1: Interactive Cue Cards List (Default) -->
-            <div id="cueCardsContainer" class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2.5 overflow-y-auto max-h-[440px] pr-1.5 scroll-smooth">
-              <div class="text-center py-10 text-slate-500 text-xs">
-                Chưa có dữ liệu phụ đề...
-              </div>
+            <div class="sf-toolbar-group">
+              <button
+                type="button"
+                id="btnExportSrt"
+                class="sf-mini-btn"
+                title="Tải phụ đề định dạng .SRT về máy"
+              >
+                <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v1.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V17"/>
+                </svg>
+                <span>.SRT</span>
+              </button>
+              <button
+                type="button"
+                id="btnExportVtt"
+                class="sf-mini-btn"
+                title="Tải phụ đề định dạng .VTT về máy"
+              >
+                <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v1.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V17"/>
+                </svg>
+                <span>.VTT</span>
+              </button>
+              <button
+                type="button"
+                id="btnResetSrt"
+                class="sf-mini-btn"
+                title="Khôi phục lại bản dịch gốc của AI"
+              >
+                <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/>
+                </svg>
+                <span>Khôi phục gốc</span>
+              </button>
             </div>
-
-            <!-- View 2: Raw SRT Textarea (Hidden by default, toggleable) -->
-            <textarea
-              id="srtTextarea"
-              rows="14"
-              class="hidden w-full bg-slate-950 border border-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 rounded-xl p-3.5 font-mono text-xs text-slate-200 leading-relaxed tracking-wide resize-y focus:outline-none"
-              placeholder="Nội dung phụ đề SRT..."
-            ></textarea>
           </div>
 
-          <!-- Dynamic Subtitle Styling Controls -->
-          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-3">
-            <span class="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
-              Tùy biến hiển thị phụ đề (WYSIWYG)
-            </span>
+          <!-- View 1: Interactive Cue Cards Timeline (Default) -->
+          <div id="cueCardsContainer" class="sf-cue-list">
+            <div class="sf-cue-empty">Chưa có dữ liệu phụ đề...</div>
+          </div>
 
-            <div class="grid grid-cols-3 gap-3">
+          <!-- View 2: Raw SRT Textarea (Hidden by default, toggleable) -->
+          <textarea
+            id="srtTextarea"
+            rows="14"
+            class="sf-raw-textarea hidden"
+            placeholder="Nội dung phụ đề SRT..."
+          ></textarea>
+
+          <!-- WYSIWYG Subtitle Styling Parameter Deck -->
+          <div class="sf-param-deck">
+            <div class="sf-param-head">
+              <span class="sf-param-title">Hiển thị phụ đề</span>
+              <span class="sf-mono-chip">WYSIWYG</span>
+            </div>
+
+            <div class="sf-param-grid">
               <!-- Color Picker -->
-              <div class="bg-slate-900 border border-slate-800 rounded-lg p-2.5 space-y-1">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-slate-400">Màu chữ:</span>
-                  <span id="subColorVal" class="font-mono text-amber-400 font-bold uppercase">#FFFF00</span>
+              <div class="sf-param-cell">
+                <div class="sf-param-row">
+                  <span class="sf-param-label">Màu chữ</span>
+                  <span id="subColorVal" class="sf-param-val sf-param-val--hex">#FFFF00</span>
                 </div>
                 <input
                   type="color"
                   id="subColorPicker"
                   value="#ffff00"
-                  class="w-full h-8 rounded border border-slate-700 cursor-pointer bg-slate-950 p-0.5"
+                  class="sf-color-input"
                 />
               </div>
 
               <!-- Font Size Slider -->
-              <div class="bg-slate-900 border border-slate-800 rounded-lg p-2.5 space-y-1">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-slate-400">Cỡ chữ:</span>
-                  <span id="subFontSizeVal" class="font-mono text-indigo-400 font-bold">20px</span>
+              <div class="sf-param-cell">
+                <div class="sf-param-row">
+                  <span class="sf-param-label">Cỡ chữ</span>
+                  <span id="subFontSizeVal" class="sf-param-val">20px</span>
                 </div>
                 <input
                   type="range"
@@ -480,15 +484,15 @@
                   min="14"
                   max="36"
                   value="20"
-                  class="w-full accent-indigo-500 cursor-pointer h-2 bg-slate-800 rounded"
+                  class="sf-range"
                 />
               </div>
 
               <!-- MarginV Slider (Percentage based for 100% WYSIWYG) -->
-              <div class="bg-slate-900 border border-slate-800 rounded-lg p-2.5 space-y-1">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-slate-400">Lề đáy:</span>
-                  <span id="subMarginVVal" class="font-mono text-purple-400 font-bold">8%</span>
+              <div class="sf-param-cell">
+                <div class="sf-param-row">
+                  <span class="sf-param-label">Lề đáy</span>
+                  <span id="subMarginVVal" class="sf-param-val">8%</span>
                 </div>
                 <input
                   type="range"
@@ -497,21 +501,21 @@
                   max="35"
                   step="1"
                   value="8"
-                  class="w-full accent-purple-500 cursor-pointer h-2 bg-slate-800 rounded"
+                  class="sf-range"
                 />
               </div>
             </div>
           </div>
 
-          <!-- Confirm Button -->
+          <!-- Confirm Render CTA -->
           <button
             type="button"
             id="btnConfirmSrt"
-            class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-600 to-indigo-600 hover:from-emerald-600 hover:to-indigo-700 text-white font-semibold text-sm shadow-lg shadow-emerald-500/20 active:scale-[0.99] transition-all flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none disabled:transform-none"
+            class="sf-btn-primary sf-btn-block"
           >
-            <span>🎬 Xác nhận & Nhúng phụ đề vào Video</span>
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+            <span>Xác nhận &amp; nhúng phụ đề vào video</span>
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
             </svg>
           </button>
         </div>
@@ -1135,6 +1139,6 @@
   </div>
 
   <!-- JAVASCRIPT LOGIC -->
-  <script type="module" src="/js/app.js?v=3.1"></script>
+  <script type="module" src="/js/app.js?v=3.2"></script>
 </body>
 </html>
