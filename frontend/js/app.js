@@ -83,15 +83,28 @@ const hwStatusPill = $('hwStatusPill');
 // --- Helpers ---
 function appendLog(message, type = 'info') {
   const time = new Date().toLocaleTimeString('vi-VN');
-  const div = document.createElement('div');
-  let colorClass = 'text-slate-300', tag = '[INFO]';
-  if (type === 'success') { colorClass = 'text-emerald-400 font-semibold'; tag = '[OK]'; }
-  if (type === 'warn') { colorClass = 'text-amber-400 font-semibold'; tag = '[ACTION]'; }
-  if (type === 'error') { colorClass = 'text-red-400 font-semibold'; tag = '[ERROR]'; }
-  if (type === 'system') { colorClass = 'text-indigo-400'; tag = '[TASK]'; }
-  div.className = `${colorClass} break-words`;
-  div.innerHTML = `<span class="text-slate-400">[${time}]</span> <span class="opacity-75">${tag}</span> ${message}`;
-  terminalLogs.appendChild(div);
+  const line = document.createElement('div');
+  let typeClass = 'sf-log-line--info', tag = '[INFO]';
+  if (type === 'success') { typeClass = 'sf-log-line--success'; tag = '[OK]'; }
+  else if (type === 'warn') { typeClass = 'sf-log-line--warn'; tag = '[ACTION]'; }
+  else if (type === 'error') { typeClass = 'sf-log-line--error'; tag = '[ERROR]'; }
+  else if (type === 'system') { typeClass = 'sf-log-line--system'; tag = '[TASK]'; }
+  line.className = `sf-log-line ${typeClass}`;
+
+  const timeEl = document.createElement('span');
+  timeEl.className = 'sf-log-time';
+  timeEl.textContent = `[${time}]`;
+
+  const tagEl = document.createElement('span');
+  tagEl.className = 'sf-log-tag';
+  tagEl.textContent = tag;
+
+  const msgEl = document.createElement('span');
+  msgEl.className = 'sf-log-msg';
+  msgEl.textContent = String(message ?? '');
+
+  line.append(timeEl, tagEl, msgEl);
+  terminalLogs.appendChild(line);
   terminalLogs.scrollTop = terminalLogs.scrollHeight;
 }
 
@@ -199,7 +212,8 @@ const { connectWebSocket, sendPhase2, cancelPipeline } = initPipeline({
   subColorPicker, subFontSizeSlider, subMarginVSlider, previewVideoWrapper,
   setCurrentTaskId: (id) => { currentTaskId = id; },
   getCurrentTaskId: () => currentTaskId,
-  setOriginalAiSrt: (srt) => { originalAiSrt = srt; }
+  setOriginalAiSrt: (srt) => { originalAiSrt = srt; },
+  setLastOutputDir: (dir) => { lastOutputDir = dir || ''; }
 });
 
 // --- Active Task Control: Cancel & Reset Workspace ---
@@ -218,11 +232,16 @@ btnCancelTask?.addEventListener('click', async () => {
 
 btnResetWorkspace?.addEventListener('click', () => {
   selectedFile = null;
+  lastOutputDir = '';
   if (videoFileInput) videoFileInput.value = '';
+  if (outputDirPath) outputDirPath.textContent = '';
+  dropzone?.classList.remove('has-file', 'is-dragover');
   fileSelectedBadge.classList.add('hidden');
   progressSection.classList.add('hidden');
   srtEditorSection.classList.add('hidden');
   resultCard.classList.add('hidden');
+  if (progressMetricTime) progressMetricTime.textContent = '00:00 / 00:00';
+  if (progressMetricSpeed) progressMetricSpeed.textContent = '--';
   setProcessingState(false);
   try { previewPlayer.pause(); previewPlayer.src = ''; } catch(e) {}
   try { finalVideoPlayer.pause(); finalVideoPlayer.src = ''; } catch(e) {}
@@ -408,16 +427,22 @@ window.addEventListener('history:edit', async (e) => {
 
 // --- Dropzone ---
 dropzone.addEventListener('click', () => videoFileInput.click());
+dropzone.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    videoFileInput.click();
+  }
+});
 dropzone.addEventListener('dragover', (e) => {
   e.preventDefault();
-  dropzone.classList.add('border-indigo-500', 'bg-indigo-500/5');
+  dropzone.classList.add('is-dragover');
 });
 dropzone.addEventListener('dragleave', () => {
-  dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+  dropzone.classList.remove('is-dragover');
 });
 dropzone.addEventListener('drop', (e) => {
   e.preventDefault();
-  dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+  dropzone.classList.remove('is-dragover');
   if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
     if (e.dataTransfer.files.length > 1) {
       switchWorkspace('batch');
@@ -448,6 +473,7 @@ function handleFileSelect(file) {
   selectedFileName.textContent = file.name;
   selectedFileSize.textContent = `(${sizeMb} MB)`;
   fileSelectedBadge.classList.remove('hidden');
+  dropzone.classList.add('has-file');
   appendLog(`Đã chọn: ${file.name} (${sizeMb} MB)`, 'info');
   showToast(`Đã chọn: ${file.name} (${sizeMb} MB)`, 'info', 2500);
 }
@@ -581,11 +607,15 @@ btnBackToEditor.addEventListener('click', () => {
 
 // --- Open Folder ---
 btnOpenFolder.addEventListener('click', async () => {
-  if (!lastOutputDir) return;
+  const targetDir = lastOutputDir || outputDirPath?.textContent?.trim() || getSettings()?.storage?.output_dir || '';
+  if (!targetDir) {
+    showToast('Chưa có đường dẫn thư mục đầu ra.', 'warning');
+    return;
+  }
   try {
-    const res = await fetch(`/api/open-folder?path=${encodeURIComponent(lastOutputDir)}`);
+    const res = await fetch(`/api/open-folder?path=${encodeURIComponent(targetDir)}`);
     if (!res.ok) throw new Error((await res.json()).detail);
-    appendLog(`Đã mở thư mục: ${lastOutputDir}`, 'success');
+    appendLog(`Đã mở thư mục: ${targetDir}`, 'success');
   } catch(err) {
     appendLog(`Lỗi: ${err.message}`, 'error');
   }

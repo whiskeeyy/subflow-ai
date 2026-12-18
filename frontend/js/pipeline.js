@@ -26,7 +26,8 @@ export function initPipeline({
   previewVideoWrapper,
   setCurrentTaskId,
   getCurrentTaskId,
-  setOriginalAiSrt
+  setOriginalAiSrt,
+  setLastOutputDir
 }) {
 
   let socket = null;
@@ -91,7 +92,11 @@ export function initPipeline({
       if (data.task_id) setCurrentTaskId(data.task_id);
       srtEditorSection.classList.add('hidden');
       try { previewPlayer.pause(); } catch(e) {}
-      outputDirPath.textContent = data.output_dir;
+      const outDir = data.output_dir || '';
+      outputDirPath.textContent = outDir;
+      if (typeof setLastOutputDir === 'function') {
+        setLastOutputDir(outDir);
+      }
       const videoSrc = data.video_url || data.relative_paths?.final_video;
       if (videoSrc) {
         finalVideoPlayer.src = videoSrc + `?t=${Date.now()}`;
