@@ -448,6 +448,715 @@ body.sf-body {
 }
 
 /* --------------------------------------------------------------------------
+   Part 2: Single Video Workspace Surfaces
+   (Media Ingest Deck, Live Telemetry Progress, Completed Export, Console Log)
+   -------------------------------------------------------------------------- */
+
+/* Shared Studio Panel Frame */
+.sf-panel {
+  background-color: var(--sf-surface);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--sf-shadow-sm);
+}
+
+.sf-panel-head {
+  height: 44px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--sf-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-panel-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sf-panel-title-group svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--sf-accent);
+}
+
+.sf-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sf-ink);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.sf-format-tag {
+  font-family: var(--sf-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--sf-ink-dim);
+  white-space: nowrap;
+}
+
+.sf-panel-body {
+  padding: 18px;
+}
+
+/* Primary & Utility Buttons */
+.sf-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 20px;
+  min-width: 248px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-accent);
+  border: 1px solid transparent;
+  color: var(--sf-accent-on);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--sf-dur-fast) var(--sf-ease),
+              opacity var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-btn-primary:hover {
+  background-color: var(--sf-accent-hover);
+}
+
+.sf-btn-primary:active {
+  background-color: var(--sf-accent-active);
+}
+
+.sf-btn-primary:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.sf-btn-primary svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.sf-btn-sm {
+  height: var(--sf-control-h);
+  padding: 0 13px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.sf-btn-spinner {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.sf-btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-danger-tint);
+  border: 1px solid var(--sf-danger-border);
+  color: var(--sf-danger-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--sf-dur-fast) var(--sf-ease),
+              border-color var(--sf-dur-fast) var(--sf-ease),
+              color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-btn-danger-ghost svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.sf-btn-danger-ghost:hover {
+  background-color: rgba(239, 68, 68, 0.20);
+  border-color: rgba(239, 68, 68, 0.48);
+  color: var(--sf-ink);
+}
+
+.sf-btn-subtle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-elevated);
+  border: 1px solid var(--sf-border);
+  color: var(--sf-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--sf-dur-fast) var(--sf-ease),
+              border-color var(--sf-dur-fast) var(--sf-ease),
+              color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-btn-subtle svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.sf-btn-subtle:hover {
+  background-color: var(--sf-elevated-hover);
+  border-color: var(--sf-border-strong);
+  color: var(--sf-ink);
+}
+
+/* A. Media Ingest / Dropzone Deck */
+.sf-ingest-panel {
+  box-shadow: var(--sf-shadow-panel);
+}
+
+.sf-dropzone {
+  background-color: var(--sf-canvas);
+  border: 1.5px dashed var(--sf-border-strong);
+  border-radius: var(--sf-radius-md);
+  padding: 28px 20px;
+  min-height: 152px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--sf-dur-fast) var(--sf-ease),
+              background-color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-dropzone:hover {
+  border-color: #4B5263;
+  background-color: rgba(255, 255, 255, 0.015);
+}
+
+.sf-dropzone.is-dragover {
+  border-color: var(--sf-accent);
+  background-color: rgba(20, 184, 166, 0.07);
+}
+
+.sf-dropzone.has-file {
+  border-style: solid;
+  border-color: var(--sf-accent-border);
+}
+
+.sf-dropzone-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background-color: var(--sf-elevated);
+  border: 1px solid var(--sf-border);
+  color: var(--sf-ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color var(--sf-dur-fast) var(--sf-ease),
+              border-color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-dropzone-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sf-dropzone.is-dragover .sf-dropzone-icon,
+.sf-dropzone.has-file .sf-dropzone-icon {
+  color: var(--sf-accent-ink);
+  border-color: var(--sf-accent-border);
+}
+
+.sf-dropzone-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sf-dropzone-primary {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--sf-ink);
+}
+
+.sf-dropzone-secondary {
+  font-size: 12px;
+  color: var(--sf-ink-muted);
+}
+
+.sf-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 5px 10px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-elevated);
+  border: 1px solid var(--sf-accent-border);
+}
+
+.sf-file-chip svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--sf-accent-ink);
+}
+
+.sf-file-chip-name {
+  font-family: var(--sf-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sf-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-file-chip-size {
+  font-family: var(--sf-font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sf-ink-muted);
+  flex-shrink: 0;
+}
+
+.sf-ingest-actions {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sf-ingest-hint {
+  font-size: 12px;
+  color: var(--sf-ink-dim);
+}
+
+/* B. Live Telemetry Progress Panel */
+.sf-telemetry-panel {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sf-telemetry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-telemetry-stage {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sf-status-dot--active {
+  background-color: var(--sf-accent);
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.22);
+  animation: sf-led-pulse 1.3s ease-in-out infinite;
+}
+
+.sf-telemetry-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sf-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-telemetry-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sf-telemetry-percent {
+  font-family: var(--sf-font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sf-accent-ink);
+  min-width: 38px;
+  text-align: right;
+}
+
+.sf-progress-track {
+  width: 100%;
+  height: 6px;
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-full);
+  overflow: hidden;
+}
+
+.sf-progress-fill {
+  height: 100%;
+  width: 0%;
+  background-color: var(--sf-accent);
+  border-radius: inherit;
+  transition: width 240ms var(--sf-ease);
+}
+
+.sf-telemetry-strip {
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-sm);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-telemetry-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.sf-telemetry-caption svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--sf-accent);
+}
+
+.sf-telemetry-caption-text {
+  font-size: 12px;
+  font-style: normal;
+  color: var(--sf-ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-telemetry-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  font-family: var(--sf-font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-metric-time {
+  color: var(--sf-ink-muted);
+}
+
+.sf-metric-speed {
+  color: var(--sf-accent-ink);
+}
+
+/* C. Completed Export Card */
+.sf-export-panel {
+  border: 1px solid var(--sf-ok-border);
+  border-top: 2px solid var(--sf-ok);
+}
+
+.sf-export-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--sf-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sf-export-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sf-export-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background-color: var(--sf-ok-tint);
+  border: 1px solid var(--sf-ok-border);
+  color: var(--sf-ok);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sf-export-badge svg {
+  width: 17px;
+  height: 17px;
+}
+
+.sf-export-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sf-ink);
+  line-height: 1.25;
+}
+
+.sf-export-subtitle {
+  font-size: 12px;
+  color: var(--sf-ink-muted);
+  margin-top: 2px;
+}
+
+.sf-export-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sf-export-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sf-export-stage {
+  background-color: #090A0C;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-md);
+  padding: 8px;
+}
+
+.sf-export-video {
+  width: 100%;
+  max-height: 460px;
+  display: block;
+  border-radius: var(--sf-radius-sm);
+  background-color: #000000;
+}
+
+.sf-export-path-bar {
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-export-path-info {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.sf-export-path-label {
+  display: block;
+  font-size: 11px;
+  color: var(--sf-ink-dim);
+  margin-bottom: 2px;
+}
+
+.sf-export-path-value {
+  font-family: var(--sf-font-mono);
+  font-size: 12px;
+  color: var(--sf-ink-secondary);
+  word-break: break-all;
+  user-select: all;
+}
+
+/* D. Studio Activity Log Console */
+.sf-console-panel {
+  box-shadow: none;
+}
+
+.sf-console-head {
+  height: 38px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--sf-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sf-console-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sf-console-title-group svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--sf-ink-dim);
+}
+
+.sf-console-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sf-ink-secondary);
+}
+
+.sf-console-badge {
+  font-family: var(--sf-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--sf-ink-dim);
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  line-height: 1.4;
+}
+
+.sf-console-clear-btn {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sf-ink-muted);
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color var(--sf-dur-fast) var(--sf-ease),
+              background-color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-console-clear-btn:hover {
+  color: var(--sf-ink);
+  background-color: var(--sf-elevated);
+}
+
+.sf-console-body {
+  background-color: var(--sf-canvas);
+  padding: 12px 14px;
+  font-family: var(--sf-font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sf-log-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  color: var(--sf-ink-secondary);
+}
+
+.sf-log-time {
+  color: var(--sf-ink-dim);
+  flex-shrink: 0;
+}
+
+.sf-log-tag {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.sf-log-msg {
+  min-width: 0;
+}
+
+.sf-log-line--dim {
+  color: var(--sf-ink-dim);
+}
+
+.sf-log-line--info .sf-log-tag {
+  color: var(--sf-ink-muted);
+}
+
+.sf-log-line--system {
+  color: var(--sf-accent-ink);
+}
+.sf-log-line--system .sf-log-tag {
+  color: var(--sf-accent);
+}
+
+.sf-log-line--success {
+  color: #6EE7B7;
+}
+.sf-log-line--success .sf-log-tag {
+  color: var(--sf-ok);
+}
+
+.sf-log-line--warn {
+  color: #FDE047;
+}
+.sf-log-line--warn .sf-log-tag {
+  color: var(--sf-warn);
+}
+
+.sf-log-line--error {
+  color: var(--sf-danger-ink);
+}
+.sf-log-line--error .sf-log-tag {
+  color: var(--sf-danger);
+}
+
+/* Part 2 Responsive Stacking */
+@media (max-width: 640px) {
+  .sf-ingest-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sf-btn-primary {
+    width: 100%;
+    min-width: 0;
+  }
+  .sf-telemetry-strip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sf-export-path-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Guarantee JS .hidden toggles override Studio component display rules */
+.sf-panel.hidden,
+.sf-file-chip.hidden,
+.sf-btn-spinner.hidden {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
    Keyframes & Motion Accessibility
    -------------------------------------------------------------------------- */
 @keyframes sf-led-pulse {

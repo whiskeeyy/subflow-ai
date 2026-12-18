@@ -7,10 +7,10 @@
   <link rel="icon" type="image/x-icon" href="/assets/logo.ico" />
 
   <!-- Offline Desktop Studio Stylesheets (Zero CDN) -->
-  <link rel="stylesheet" href="/css/tokens.css?v=3.0" />
-  <link rel="stylesheet" href="/css/utilities.css?v=3.0" />
-  <link rel="stylesheet" href="/css/studio.css?v=3.0" />
-  <link rel="stylesheet" href="/css/app.css?v=3.0" />
+  <link rel="stylesheet" href="/css/tokens.css?v=3.1" />
+  <link rel="stylesheet" href="/css/utilities.css?v=3.1" />
+  <link rel="stylesheet" href="/css/studio.css?v=3.1" />
+  <link rel="stylesheet" href="/css/app.css?v=3.1" />
 </head>
 
 <body class="sf-body">
@@ -144,54 +144,62 @@
 
     <!-- WORKSPACE 1: SINGLE VIDEO WORKFLOW -->
     <div id="singleWorkflowSection" class="space-y-6">
-      <!-- INPUT & CONFIGURATION CARD -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div class="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+      <!-- MEDIA INGEST / UPLOAD DECK -->
+      <section class="sf-panel sf-ingest-panel">
+        <div class="sf-panel-head">
+          <div class="sf-panel-title-group">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.75" y="4.75" width="18.5" height="14.5" rx="2.25"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 4.75v14.5M16.5 4.75v14.5M2.75 9.5h4.75M16.5 9.5h4.75M2.75 14.5h4.75M16.5 14.5h4.75"/>
+            </svg>
+            <h2 class="sf-panel-title">Nhập video nguồn</h2>
+          </div>
+          <span class="sf-format-tag">MP4 / MOV / MKV</span>
+        </div>
 
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-indigo-400 mb-4 flex items-center space-x-2">
-          <span>1. Chọn video MP4 từ máy tính</span>
-        </h2>
-
-        <div class="space-y-4">
-          <!-- Local Video File Input (Drag & Drop Zone) -->
-          <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1.5">Tệp video gốc (.mp4) — Kéo thả hoặc chọn tệp từ máy tính</label>
-            <input
-              type="file"
-              id="videoFileInput"
-              accept="video/mp4,video/*"
-              class="hidden"
-            />
-            <div
-              id="dropzone"
-              class="border-2 border-dashed border-slate-700 hover:border-indigo-500/70 bg-slate-950/70 rounded-xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center space-y-2 group"
-            >
-              <div class="w-12 h-12 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
-                </svg>
-              </div>
-              <div id="fileInfoText" class="space-y-1">
-                <p class="text-sm font-medium text-slate-200">
-                  Nhấp để chọn tệp video MP4 hoặc kéo thả vào đây
-                </p>
-                <p class="text-xs text-slate-500">Hỗ trợ các định dạng video MP4, MOV, MKV &bull; Nhúng phụ đề trực tiếp</p>
-              </div>
-              <div id="fileSelectedBadge" class="hidden mt-2 inline-flex items-center space-x-2 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-full text-xs font-mono">
-                <span id="selectedFileName">video.mp4</span>
-                <span id="selectedFileSize" class="text-slate-400">(0 MB)</span>
-              </div>
+        <div class="sf-panel-body">
+          <input
+            type="file"
+            id="videoFileInput"
+            accept="video/mp4,video/*"
+            class="hidden"
+          />
+          <div
+            id="dropzone"
+            class="sf-dropzone"
+            role="button"
+            tabindex="0"
+            aria-label="Chọn hoặc kéo thả tệp video nguồn"
+          >
+            <div class="sf-dropzone-icon" aria-hidden="true">
+              <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16.5v1.75A1.75 1.75 0 005.75 20h12.5A1.75 1.75 0 0020 18.25V16.5"/>
+              </svg>
+            </div>
+            <div id="fileInfoText" class="sf-dropzone-copy">
+              <p class="sf-dropzone-primary">Kéo thả tệp video vào đây hoặc nhấp để chọn</p>
+              <p class="sf-dropzone-secondary">Tự động tách âm thanh, nhận diện giọng nói và dịch phụ đề tiếng Việt</p>
+            </div>
+            <div id="fileSelectedBadge" class="sf-file-chip hidden">
+              <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2.75" y="4.75" width="18.5" height="14.5" rx="2.25"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.25 9.25L15 12l-4.75 2.75V9.25z"/>
+              </svg>
+              <span id="selectedFileName" class="sf-file-chip-name">video.mp4</span>
+              <span id="selectedFileSize" class="sf-file-chip-size">(0 MB)</span>
             </div>
           </div>
 
-          <!-- Action Button -->
-          <div class="pt-2">
+          <!-- Action Row -->
+          <div class="sf-ingest-actions">
+            <span class="sf-ingest-hint">Kéo nhiều tệp cùng lúc để tự động chuyển sang Hàng đợi.</span>
             <button
               type="button"
               id="btnStart"
-              class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 active:scale-[0.99] transition-all flex items-center justify-center space-x-2 disabled:opacity-50 disabled:pointer-events-none"
+              class="sf-btn-primary"
             >
-              <svg id="btnSpinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+              <svg id="btnSpinner" class="sf-btn-spinner animate-spin hidden" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
@@ -201,51 +209,58 @@
         </div>
       </section>
 
-      <!-- PROGRESS BAR SECTION -->
-      <section id="progressSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5 shadow-xl hidden">
-        <div class="flex items-center justify-between gap-4">
-          <div class="flex items-center space-x-2.5 min-w-0">
-            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-ping shrink-0"></span>
-            <span id="progressStepLabel" class="text-xs font-semibold text-slate-200 truncate">Khởi tạo tác vụ...</span>
+      <!-- LIVE TELEMETRY PROGRESS PANEL -->
+      <section id="progressSection" class="sf-panel sf-telemetry-panel hidden">
+        <div class="sf-telemetry-head">
+          <div class="sf-telemetry-stage">
+            <span class="sf-status-dot sf-status-dot--processing sf-status-dot--active" aria-hidden="true"></span>
+            <span id="progressStepLabel" class="sf-telemetry-label">Khởi tạo tác vụ...</span>
           </div>
-          
-          <div class="flex items-center space-x-3 shrink-0">
-            <span id="progressPercent" class="font-mono font-bold text-sm text-indigo-400">0%</span>
+
+          <div class="sf-telemetry-controls">
+            <span id="progressPercent" class="sf-telemetry-percent">0%</span>
+            <span class="sf-divider" aria-hidden="true"></span>
             <button
               type="button"
               id="btnCancelTask"
-              class="flex items-center space-x-1.5 px-3 py-1 rounded-lg text-xs font-medium text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition shadow-sm"
+              class="sf-btn-danger-ghost"
               title="Hủy tác vụ đang chạy"
             >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+              <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
               <span>Hủy bỏ</span>
             </button>
             <button
               type="button"
               id="btnResetWorkspace"
-              class="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition"
+              class="sf-btn-subtle"
               title="Đặt lại không gian làm việc"
             >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+              <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
               <span>Đặt lại</span>
             </button>
           </div>
         </div>
 
-        <!-- Dynamic Animated Progress Bar -->
-        <div class="w-full bg-slate-950 h-2.5 rounded-full overflow-hidden border border-slate-800 p-0.5">
-          <div id="progressBar" class="bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 h-full w-0 transition-all duration-300 rounded-full"></div>
+        <!-- Flat Teal Progress Rail -->
+        <div class="sf-progress-track">
+          <div id="progressBar" class="sf-progress-fill"></div>
         </div>
 
-        <!-- Live Ticker & Real-time Telemetry Panel -->
-        <div id="progressLiveInfo" class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[11px]">
-          <div class="flex items-center space-x-2 min-w-0 flex-1">
-            <span class="text-indigo-400 shrink-0">💬</span>
-            <span id="progressLiveText" class="text-slate-300 italic truncate font-sans">Đang kết nối luồng xử lý AI...</span>
+        <!-- Live Caption Ticker & Real-time Telemetry Strip -->
+        <div id="progressLiveInfo" class="sf-telemetry-strip">
+          <div class="sf-telemetry-caption">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h2m3-5v10m3-7v4m3-6v8m3-4h2"/>
+            </svg>
+            <span id="progressLiveText" class="sf-telemetry-caption-text">Đang kết nối luồng xử lý AI...</span>
           </div>
-          <div id="progressMetrics" class="flex items-center space-x-3 text-slate-400 font-mono shrink-0">
-            <span id="progressMetricTime" class="hidden sm:inline">00:00 / 00:00</span>
-            <span id="progressMetricSpeed" class="text-indigo-300">--</span>
+          <div id="progressMetrics" class="sf-telemetry-metrics">
+            <span id="progressMetricTime" class="sf-metric-time">00:00 / 00:00</span>
+            <span id="progressMetricSpeed" class="sf-metric-speed">--</span>
           </div>
         </div>
       </section>
@@ -503,71 +518,67 @@
       </div>
     </section>
 
-    <!-- RESULT SUCCESS CARD (Revealed when SUCCESS) -->
-    <section id="resultCard" class="bg-slate-900 border-2 border-emerald-500/40 rounded-2xl p-6 space-y-5 hidden shadow-2xl">
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-          </svg>
-        </div>
-        <div>
-          <h2 class="text-base font-bold text-emerald-400">Nhúng phụ đề vào video thành công!</h2>
-          <p class="text-xs text-slate-400">Video hoàn chỉnh đã được hardsub sắc nét và giữ nguyên 100% âm thanh gốc.</p>
-        </div>
-      </div>
-
-      <!-- Final Video Player -->
-      <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <label class="block text-xs font-semibold text-emerald-400 flex items-center space-x-1.5">
-            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+    <!-- COMPLETED EXPORT CARD (Revealed when SUCCESS) -->
+    <section id="resultCard" class="sf-panel sf-export-panel hidden">
+      <div class="sf-export-head">
+        <div class="sf-export-summary">
+          <div class="sf-export-badge" aria-hidden="true">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
             </svg>
-            <span>Video Hoàn Chỉnh Thành Phẩm (Hardsub):</span>
-          </label>
-          <div class="flex items-center space-x-2">
-            <!-- Back to edit button -->
-            <button
-              type="button"
-              id="btnBackToEditor"
-              class="inline-flex items-center space-x-1.5 text-xs text-amber-300 hover:text-amber-200 font-semibold bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 px-3.5 py-1.5 rounded-lg transition-all shadow-sm"
-              title="Quay lại kiểm tra và chỉnh sửa lại phụ đề hoặc vị trí/kích thước nếu có sai sót"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 15l-3-3m0 0l3-3m-3 3h8M3 12a9 9 0 1118 0 9 9 0 01-18 0z"/></svg>
-              <span>↩ Quay lại chỉnh sửa</span>
-            </button>
-            <a
-              id="btnDownloadFinalVideo"
-              href="#"
-              download="final_video.mp4"
-              class="inline-flex items-center space-x-1 text-xs text-emerald-400 hover:text-emerald-300 font-medium bg-slate-900 border border-slate-700 hover:border-emerald-500/50 px-3 py-1.5 rounded-lg transition-all"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-              </svg>
-              <span>Tải video về máy</span>
-            </a>
+          </div>
+          <div>
+            <h2 class="sf-export-title">Xuất video thành công</h2>
+            <p class="sf-export-subtitle">Phụ đề đã được nhúng trực tiếp, giữ nguyên âm thanh gốc.</p>
           </div>
         </div>
-        <video id="finalVideoPlayer" controls playsinline class="w-full max-h-[460px] rounded-lg bg-black mx-auto shadow-inner"></video>
+
+        <div class="sf-export-actions">
+          <button
+            type="button"
+            id="btnBackToEditor"
+            class="sf-tool-btn"
+            title="Quay lại kiểm tra và chỉnh sửa phụ đề hoặc vị trí hiển thị"
+          >
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/>
+            </svg>
+            <span>Quay lại chỉnh sửa</span>
+          </button>
+          <a
+            id="btnDownloadFinalVideo"
+            href="#"
+            download="final_video.mp4"
+            class="sf-btn-primary sf-btn-sm"
+          >
+            <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v1.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V17"/>
+            </svg>
+            <span>Tải video về máy</span>
+          </a>
+        </div>
       </div>
 
-      <!-- Output Directory Info -->
-      <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div class="overflow-hidden">
-            <span class="text-xs text-slate-400 block">Thư mục đầu ra trên máy tính:</span>
-            <span id="outputDirPath" class="font-mono text-xs text-indigo-300 select-all break-all"></span>
+      <div class="sf-export-body">
+        <!-- Final Video Stage -->
+        <div class="sf-export-stage">
+          <video id="finalVideoPlayer" controls playsinline class="sf-export-video"></video>
+        </div>
+
+        <!-- Output Directory Strip -->
+        <div class="sf-export-path-bar">
+          <div class="sf-export-path-info">
+            <span class="sf-export-path-label">Thư mục đầu ra</span>
+            <span id="outputDirPath" class="sf-export-path-value"></span>
           </div>
           <button
             type="button"
             id="btnOpenFolder"
-            class="px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-all flex items-center justify-center space-x-1 shrink-0"
+            class="sf-tool-btn"
+            title="Mở thư mục chứa video thành phẩm trong Windows Explorer"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"></path>
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75A2 2 0 015.75 4.75h3.88a1.5 1.5 0 011.06.44l1.37 1.37a1.5 1.5 0 001.06.44h5.13a2 2 0 012 2v8.25a2 2 0 01-2 2H5.75a2 2 0 01-2-2V6.75z"/>
             </svg>
             <span>Mở thư mục</span>
           </button>
@@ -575,31 +586,30 @@
       </div>
     </section>
 
-    <!-- REAL-TIME TERMINAL LOG CONSOLE -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-      <!-- Terminal Window Bar -->
-      <div class="bg-slate-950/80 px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-        <div class="flex items-center space-x-2">
-          <span class="w-3 h-3 rounded-full bg-red-500/80 inline-block"></span>
-          <span class="w-3 h-3 rounded-full bg-yellow-500/80 inline-block"></span>
-          <span class="w-3 h-3 rounded-full bg-green-500/80 inline-block"></span>
-          <span class="text-xs font-mono text-slate-400 ml-2">Console Logs (WebSocket stream)</span>
+    <!-- STUDIO ACTIVITY LOG CONSOLE -->
+    <section class="sf-panel sf-console-panel">
+      <div class="sf-console-head">
+        <div class="sf-console-title-group">
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 7l5 5-5 5M12 17h7"/>
+          </svg>
+          <span class="sf-console-title">Nhật ký hệ thống</span>
+          <span class="sf-console-badge">WebSocket</span>
         </div>
         <button
           type="button"
           id="btnClearLog"
-          class="text-xs text-slate-400 hover:text-slate-200 transition-colors"
+          class="sf-console-clear-btn"
         >
-          Xóa log
+          Xóa nhật ký
         </button>
       </div>
 
-      <!-- Terminal Body -->
-      <div
-        id="terminalLogs"
-        class="p-4 bg-slate-950 font-mono text-xs space-y-1.5 max-h-60 overflow-y-auto leading-relaxed text-slate-300"
-      >
-        <div class="text-slate-500">[HỆ THỐNG] Đã khởi tạo bảng điều khiển. Sẵn sàng xử lý video...</div>
+      <div id="terminalLogs" class="sf-console-body">
+        <div class="sf-log-line sf-log-line--dim">
+          <span class="sf-log-tag">[HỆ THỐNG]</span>
+          <span class="sf-log-msg">Đã khởi tạo bảng điều khiển. Sẵn sàng xử lý video...</span>
+        </div>
       </div>
     </section>
 
@@ -1125,6 +1135,6 @@
   </div>
 
   <!-- JAVASCRIPT LOGIC -->
-  <script type="module" src="/js/app.js?v=3.0"></script>
+  <script type="module" src="/js/app.js?v=3.1"></script>
 </body>
 </html>

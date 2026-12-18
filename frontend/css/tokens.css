@@ -23,6 +23,8 @@
   /* Brand & Playhead Accent */
   --sf-accent: #14B8A6;         /* Playhead Teal — active workspace & focus */
   --sf-accent-hover: #2DD4BF;   /* Brightened teal on interactive hover */
+  --sf-accent-active: #0D9488;  /* Pressed teal control state */
+  --sf-accent-on: #081312;      /* AAA dark ink on solid #14B8A6 CTA (8.05:1) */
   --sf-accent-ink: #5EEAD4;     /* High-contrast teal ink on dark tint */
   --sf-accent-tint: rgba(20, 184, 166, 0.12);
   --sf-accent-tint-hover: rgba(20, 184, 166, 0.20);
@@ -31,8 +33,13 @@
 
   /* Semantic Telemetry (strictly reserved for system state) */
   --sf-ok: #22C58B;
+  --sf-ok-tint: rgba(34, 197, 139, 0.12);
+  --sf-ok-border: rgba(34, 197, 139, 0.34);
   --sf-warn: #EAB308;
   --sf-danger: #EF4444;
+  --sf-danger-tint: rgba(239, 68, 68, 0.11);
+  --sf-danger-border: rgba(239, 68, 68, 0.30);
+  --sf-danger-ink: #FCA5A5;
   --sf-offline: #6C7382;
 
   /* 100% Offline Windows Native Font Stacks */
