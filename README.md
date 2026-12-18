@@ -94,7 +94,7 @@ d:\DVRT/
 │       └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2)
 ├── frontend/
 │   ├── index.html              # Shell HTML chính, Navbar, Single/Batch Workspaces, Settings & Modals
-│   ├── css/app.css             # Custom scrollbar, History Drawer & Modal animations
+│   ├── css/                    # tokens.css, utilities.css, studio.css, app.css (CSS cục bộ 100% offline, không CDN/Google Fonts)
 │   ├── assets/                 # logo.svg, logo.png, logo.ico
 │   └── js/
 │       ├── app.js              # Entry script, điều phối DOM & các workspace

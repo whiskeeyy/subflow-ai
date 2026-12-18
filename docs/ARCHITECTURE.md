@@ -96,6 +96,9 @@ d:\DVRT/
 ├── frontend/
 │   ├── index.html              # Shell HTML, Navbar, 2 Workspaces (Single/Batch), Editor, Settings, Wizard, Modals
 │   ├── css/
+│   │   ├── tokens.css          # Design tokens (charcoal + Playhead Teal #14B8A6, font Segoe UI / Cascadia Mono)
+│   │   ├── utilities.css       # Utility class cục bộ thay Tailwind CDN (100% offline)
+│   │   ├── studio.css          # App Shell, Top Navbar 52px 3 cột, Single Video Workspace (Ingest, Telemetry, Export, Console)
 │   │   └── app.css             # Custom scrollbar, History Drawer, Settings/Wizard animations & Cue Card active state
 │   ├── assets/
 │   │   ├── logo.svg            # Logo vector SubFlow AI

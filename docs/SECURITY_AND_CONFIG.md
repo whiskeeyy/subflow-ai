@@ -2,6 +2,8 @@
 
 Tài liệu này quy định mô hình phân quyền trên máy tính cục bộ, các biện pháp bảo mật cơ bản khi phát triển/đóng gói, và chi tiết cấu hình môi trường vận hành của **SubFlow AI (v2.1 Desktop)**.
 
+> **Giao diện offline**: Frontend không gọi CDN nào (đã bỏ `cdn.tailwindcss.com` và Google Fonts); toàn bộ CSS nằm trong `frontend/css/`, font dùng font hệ thống Windows.
+
 ---
 
 ## 1. Phân Quyền & Mô Hình Tin Cậy (Permissions & Trust Model)

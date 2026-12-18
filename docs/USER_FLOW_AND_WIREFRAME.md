@@ -97,37 +97,52 @@ flowchart LR
 
 ### 2.1. Thanh Điều Hướng Trên Cùng & Workspace Video Đơn Lẻ (Upload + Tiến độ)
 
+> Navbar docked cao 52px, lưới 3 cột (`minmax(0,1fr) auto minmax(0,1fr)`): trái = logo + phiên bản + pill phần cứng GPU/CPU; giữa = tab workspace (Video đơn lẻ / Hàng đợi) + nút Lịch sử; phải = trạng thái kết nối + Thư mục xuất + Cài đặt. Tab đang chọn có chỉ báo Playhead Teal `#14B8A6`.
+
 ```text
 +---------------------------------------------------------------------------------------------------+
-| [Logo] SubFlow AI [v2.1 Desktop]  (o GPU RTX 3050 NVENC)   [Video don le | Hang doi | Lich su]    |
-|                                               (o San sang)  [Thu muc xuat]  [Cai dat]             |
+| [S] SubFlow AI  v2.1 | (o RTX 4060 (NVENC))   [Video don le] [Hang doi] | [Lich su]   (o San sang) | [Thu muc xuat] [Cai dat] |
+|                                               ══════════════                                                                  |
 +---------------------------------------------------------------------------------------------------+
 |                                                                                                   |
 |  +---------------------------------------------------------------------------------------------+  |
-|  | 1. CHON VIDEO MP4 TU MAY TINH                                                               |  |
-|  |                                                                                             |  |
+|  | [Film] Nhap video nguon                                                      MP4 / MOV / MKV |  |
+|  +---------------------------------------------------------------------------------------------+  |
 |  |  + - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - +  |  |
 |  |  |                                    [ Icon Upload ]                                    |  |  |
-|  |  |                Nhap de chon tep video MP4 hoac keo tha vao day                        |  |  |
-|  |  |          Ho tro cac dinh dang video MP4, MOV, MKV • Nhung phu de truc tiep            |  |  |
-|  |  |                        [ video_sample.mp4 (24.5 MB) ]                                 |  |  |
+|  |  |                Keo tha tep video vao day hoac nhap de chon                            |  |  |
+|  |  |        Tu dong tach am thanh, nhan dien giong noi va dich phu de tieng Viet           |  |  |
+|  |  |                        [ video_sample.mp4  24.5 MB ]                                  |  |  |
 |  |  + - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - +  |  |
-|  |                                                                                             |  |
-|  |  [==================  Bat dau chuyen doi & boc phu de  ==================================]  |  |
+|  |  Keo nhieu tep cung luc de tu dong chuyen sang Hang doi.   [ Bat dau chuyen doi & boc phu de ]|  |
 |  +---------------------------------------------------------------------------------------------+  |
 |                                                                                                   |
 |  +---------------------------------------------------------------------------------------------+  |
-|  | (o) [Whisper AI] Dang nhan dien: 00:18 / 00:45 (40%)       33%  [ x Huy bo ]  [ ~ Dat lai ] |  |
+|  | (o) [Whisper AI] Dang nhan dien: 00:18 / 00:45 (40%)       33%  [ Huy bo ]    [ Dat lai ]   |  |
 |  | [===========..............................................................................] |  |
-|  | [Live] "Toi nghi mon nay rat ngon..."                            00:18 / 00:45  |  40%      |  |
+|  | Toi nghi mon nay rat ngon...                                     00:18 / 00:45  |  40%      |  |
 |  +---------------------------------------------------------------------------------------------+  |
 |                                                                                                   |
 |  +---------------------------------------------------------------------------------------------+  |
-|  | (o)(o)(o) Console Logs (WebSocket stream)                                       [ Xoa log ] |  |
+|  | (v) Xuat video hoan tat                     [ Quay lai chinh sua ]   [ Tai video thanh pham ]|  |
+|  | +-----------------------------------------------------------------------------------------+ |  |
+|  | |                              [ FINAL VIDEO PLAYER ]                                     | |  |
+|  | +-----------------------------------------------------------------------------------------+ |  |
+|  | Thu muc luu: D:\DVRT\outputs\...                                          [ Mo thu muc ]    |  |
+|  +---------------------------------------------------------------------------------------------+  |
+|                                                                                                   |
+|  +---------------------------------------------------------------------------------------------+  |
+|  | [>_] Nhat ky hoat dong (WebSocket stream)                                       [ Xoa log ] |  |
 |  | [HE THONG] Da khoi tao bang dieu khien. San sang xu ly video...                             |  |
 |  +---------------------------------------------------------------------------------------------+  |
 +---------------------------------------------------------------------------------------------------+
 ```
+
+> **Ghi chú Workspace Video Đơn Lẻ**:
+> - **Media Ingest Deck** (`#singleWorkflowSection`): Dropzone hỗ trợ kéo-thả và bàn phím (`Enter`/`Space`), hiển thị chip tệp đã chọn (`#fileSelectedBadge`), nút CTA chính nền Playhead Teal `#14B8A6` chữ đậm tương phản cao (`#081312`).
+> - **Live Telemetry Progress** (`#progressSection`): Thanh tiến độ phẳng màu Playhead Teal, ticker phụ đề live và chỉ số thời gian/tốc độ dạng chữ số thẳng hàng (`tabular-nums`).
+> - **Completed Export Card** (`#resultCard`): Hiện khi hoàn tất (`SUCCESS`) hoặc mở từ Lịch sử, có viền nhấn emerald trên cùng, trình phát video thành phẩm, nút quay lại chỉnh sửa/tải xuống và thanh đường dẫn đầu ra tích hợp nút **Mở thư mục** (`/api/open-folder`).
+> - **Studio Activity Log** (`#terminalLogs`): Bảng log kỹ thuật tối giản (không dùng chấm traffic-light kiểu macOS), render từng dòng log bằng DOM `createElement`/`textContent` an toàn chống XSS.
 
 ### 2.2. Interactive Subtitle Studio (Khi dừng tại 80% `ACTION_REQUIRED`)
 

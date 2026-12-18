@@ -79,7 +79,7 @@ Các thành phần sau đã được xác định **nằm ngoài phạm vi MVP**
 - **Giai đoạn `v2.1.1` — Hardening & Ổn định Production**:
   - Sửa `BatchManager.update_task_srt()` dùng `settings_manager.get_output_dir()` thay cho biến `OUTPUTS_DIR` chưa import (và kiểm tra `res.ok` ở frontend).
   - Chuyển `DEFAULT_OUTPUTS_DIR` từ thư mục cài đặt sang `%USERPROFILE%\Videos\SubFlowAI` và bỏ xóa dữ liệu xuất khi gỡ cài đặt trong `installer.iss`.
-  - Đóng gói Tailwind CSS & font cục bộ để giao diện Desktop hoạt động 100% khi không có Internet.
+  - Đã hoàn tất: giao diện dùng bộ CSS cục bộ (`tokens.css`, `utilities.css`, `studio.css`, `app.css`) và font hệ thống Windows (Segoe UI Variable / Cascadia Mono); đã loại bỏ `cdn.tailwindcss.com` và Google Fonts nên chạy 100% khi không có Internet. Design system: nền charcoal trung tính + màu nhấn Playhead Teal `#14B8A6`.
   - Sửa phục vụ `/outputs` động qua custom `FileResponse` (khắc phục 404 khi đổi `output_dir` trong phiên chạy), gán `lastOutputDir` cho nút *"Mở thư mục"*, và tách biệt WebSocket khi mở dự án từ History.
   - Bổ sung bộ kiểm thử tự động `pytest` cho SRT parser, FFmpeg filter escaping, `BatchManager` và `SettingsManager`.
 - **Giai đoạn `v2.2` — Mở rộng Tính năng**:
