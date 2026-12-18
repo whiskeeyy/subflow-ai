@@ -6,9 +6,33 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
 
   let isRawMode = false;
 
+  const ICON_CODE_SVG = `<svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3m-5-9l-2 12"/></svg>`;
+  const ICON_CARDS_SVG = `<svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>`;
+
   function autoResizeTextarea(el) {
     el.style.height = 'auto';
     el.style.height = (el.scrollHeight + 2) + 'px';
+  }
+
+  function nudgeCueTime(cue, field, delta, inputEl) {
+    if (field === 'start') {
+      const newStart = Math.max(0, Math.round((cue.start + delta) * 10) / 10);
+      if (newStart < cue.end) {
+        cue.start = newStart;
+        cue.startTimeStr = secondsToSRT(newStart);
+        if (inputEl) inputEl.value = secondsToDisplay(newStart);
+        previewPlayer.currentTime = newStart;
+        try { previewPlayer.pause(); } catch(err) {}
+        syncLiveOverlay();
+      }
+    } else if (field === 'end') {
+      const minEnd = Math.round((cue.start + 0.1) * 10) / 10;
+      const newEnd = Math.max(minEnd, Math.round((cue.end + delta) * 10) / 10);
+      cue.end = newEnd;
+      cue.endTimeStr = secondsToSRT(newEnd);
+      if (inputEl) inputEl.value = secondsToDisplay(newEnd);
+      syncLiveOverlay();
+    }
   }
 
   function renderCueCards() {
@@ -16,10 +40,11 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
     cueCountBadge.textContent = `${cues.length} câu phụ đề`;
     if (cues.length === 0) {
       cueCardsContainer.innerHTML = `
-        <div class="text-center py-12 text-slate-500 text-xs flex flex-col items-center gap-3">
+        <div class="sf-cue-empty">
           <div>Chưa có câu phụ đề nào.</div>
-          <button type="button" id="btnAddFirstCue" class="px-3 py-1.5 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition shadow-lg shadow-indigo-500/20 flex items-center space-x-1.5">
-            <span>➕ Thêm câu phụ đề đầu tiên</span>
+          <button type="button" id="btnAddFirstCue" class="sf-btn-primary sf-btn-sm">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/></svg>
+            <span>Thêm câu phụ đề đầu tiên</span>
           </button>
         </div>`;
       cueCardsContainer.querySelector('#btnAddFirstCue')?.addEventListener('click', () => {
@@ -33,38 +58,61 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
     cues.forEach((cue, index) => {
       const isLast = index === cues.length - 1;
       const card = document.createElement('div');
-      card.className = 'cue-card group relative bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-3 transition-all flex flex-col gap-2 cursor-pointer';
+      card.className = 'cue-card sf-cue-card';
       card.dataset.id = cue.id;
       card.dataset.index = index;
 
+      const idxLabel = `#${String(index + 1).padStart(2, '0')}`;
+
       card.innerHTML = `
-        <div class="flex items-center justify-between text-xs">
-          <div class="flex items-center space-x-2">
-            <span class="cue-idx font-mono font-bold text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">#${index + 1}</span>
-            <div class="flex items-center space-x-1 font-mono text-[11px] text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded">
-              <button type="button" class="btn-play-cue p-0.5 text-indigo-400 hover:text-white transition" title="Nghe câu này">
-                <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-              </button>
-              <input type="text" class="inp-time inp-start w-[64px] bg-transparent text-center font-mono text-[11px] text-indigo-300 hover:bg-slate-800/80 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-500 focus:text-white rounded px-0.5 focus:outline-none transition" value="${secondsToDisplay(cue.start)}" title="Sửa giờ bắt đầu (Enter hoặc nhấp ra ngoài để lưu. Bấm phím ↑ / ↓ để tăng/giảm ±0.1s)" />
-              <span class="text-slate-500 select-none">→</span>
-              <input type="text" class="inp-time inp-end w-[64px] bg-transparent text-center font-mono text-[11px] text-indigo-300 hover:bg-slate-800/80 focus:bg-slate-950 focus:ring-1 focus:ring-indigo-500 focus:text-white rounded px-0.5 focus:outline-none transition" value="${secondsToDisplay(cue.end)}" title="Sửa giờ kết thúc (Enter hoặc nhấp ra ngoài để lưu. Bấm phím ↑ / ↓ để tăng/giảm ±0.1s)" />
+        <div class="sf-cue-head">
+          <div class="sf-cue-meta">
+            <span class="cue-idx sf-cue-idx">${idxLabel}</span>
+            <button type="button" class="btn-play-cue sf-cue-play" title="Phát từ mốc này">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <div class="sf-time-well">
+              <button type="button" class="btn-step-time btn-start-dec" data-target="start" data-delta="-0.1" title="Giảm giờ bắt đầu 0.1 giây">−</button>
+              <input type="text" class="inp-time inp-start sf-time-input" title="Sửa giờ bắt đầu (Enter hoặc nhấp ra ngoài để lưu; phím ↑/↓ ±0.1s)" />
+              <button type="button" class="btn-step-time btn-start-inc" data-target="start" data-delta="0.1" title="Tăng giờ bắt đầu 0.1 giây">+</button>
+            </div>
+            <span class="sf-time-sep" aria-hidden="true">→</span>
+            <div class="sf-time-well">
+              <button type="button" class="btn-step-time btn-end-dec" data-target="end" data-delta="-0.1" title="Giảm giờ kết thúc 0.1 giây">−</button>
+              <input type="text" class="inp-time inp-end sf-time-input" title="Sửa giờ kết thúc (Enter hoặc nhấp ra ngoài để lưu; phím ↑/↓ ±0.1s)" />
+              <button type="button" class="btn-step-time btn-end-inc" data-target="end" data-delta="0.1" title="Tăng giờ kết thúc 0.1 giây">+</button>
             </div>
           </div>
-          <div class="flex items-center space-x-1.5 opacity-80 group-hover:opacity-100 transition">
-            <button type="button" class="btn-add px-2 py-0.5 rounded text-[10px] bg-slate-800 hover:bg-indigo-500/20 text-slate-300 hover:text-indigo-300 border border-slate-700/60 hover:border-indigo-500/30 transition flex items-center space-x-1" title="Thêm câu phụ đề mới ngay sau mốc này">
-              <span>➕ Thêm</span>
-            </button>
-            <button type="button" class="btn-split px-2 py-0.5 rounded text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60 transition" title="Tách câu">✂️ Tách</button>
-            ${!isLast ? '<button type="button" class="btn-merge px-2 py-0.5 rounded text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60 transition" title="Gộp câu">🔗 Gộp</button>' : ''}
-            <button type="button" class="btn-delete px-2 py-0.5 rounded text-[10px] bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-700/60 hover:border-red-500/30 transition" title="Xóa câu này">🗑️ Xóa</button>
+          <div class="sf-cue-actions">
+            <button type="button" class="btn-add sf-cue-action sf-cue-action--add" title="Thêm câu phụ đề mới ngay sau mốc này">+ Thêm</button>
+            <button type="button" class="btn-split sf-cue-action" title="Tách câu làm đôi">Tách</button>
+            ${!isLast ? '<button type="button" class="btn-merge sf-cue-action" title="Gộp với câu tiếp theo">Gộp</button>' : ''}
+            <button type="button" class="btn-delete sf-cue-action sf-cue-action--danger" title="Xóa câu này">Xóa</button>
           </div>
         </div>
-        <textarea rows="1" class="cue-text w-full bg-slate-950/70 border border-slate-800 focus:border-indigo-500 focus:bg-slate-950 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-sans focus:outline-none transition resize-none leading-relaxed" placeholder="Nhập nội dung phụ đề...">${cue.text}</textarea>
+        <textarea rows="1" class="cue-text sf-cue-textarea" placeholder="Nhập nội dung phụ đề..."></textarea>
       `;
+
+      // Safe DOM property assignment (prevents </textarea> / XSS injection)
+      const inpStart = card.querySelector('.inp-start');
+      const inpEnd = card.querySelector('.inp-end');
+      const textarea = card.querySelector('.cue-text');
+      inpStart.value = secondsToDisplay(cue.start);
+      inpEnd.value = secondsToDisplay(cue.end);
+      textarea.value = cue.text ?? '';
 
       // Click card -> jump to time and PAUSE (allows user to calmly inspect frame and tweak)
       card.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-add') || e.target.closest('.btn-split') || e.target.closest('.btn-merge') || e.target.closest('.btn-delete') || e.target.closest('.inp-time') || e.target.closest('.btn-play-cue') || e.target.closest('.cue-text')) return;
+        if (
+          e.target.closest('.btn-add') ||
+          e.target.closest('.btn-split') ||
+          e.target.closest('.btn-merge') ||
+          e.target.closest('.btn-delete') ||
+          e.target.closest('.btn-step-time') ||
+          e.target.closest('.inp-time') ||
+          e.target.closest('.btn-play-cue') ||
+          e.target.closest('.cue-text')
+        ) return;
         previewPlayer.currentTime = cue.start;
         try { previewPlayer.pause(); } catch(err) {}
         subOverlay.textContent = cue.text;
@@ -78,22 +126,24 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
         previewPlayer.play().catch(() => {});
       });
 
+      // ±0.1s Timecode Stepper Buttons
+      card.querySelectorAll('.btn-step-time').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const field = btn.dataset.target;
+          const delta = parseFloat(btn.dataset.delta);
+          const inputEl = field === 'start' ? inpStart : inpEnd;
+          nudgeCueTime(cue, field, delta, inputEl);
+        });
+      });
+
       // Start Time Input
-      const inpStart = card.querySelector('.inp-start');
       inpStart.addEventListener('click', (e) => e.stopPropagation());
       inpStart.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           const delta = e.key === 'ArrowUp' ? 0.1 : -0.1;
-          const newStart = Math.max(0, Math.round((cue.start + delta) * 10) / 10);
-          if (newStart < cue.end) {
-            cue.start = newStart;
-            cue.startTimeStr = secondsToSRT(newStart);
-            inpStart.value = secondsToDisplay(newStart);
-            previewPlayer.currentTime = newStart;
-            try { previewPlayer.pause(); } catch(err) {}
-            syncLiveOverlay();
-          }
+          nudgeCueTime(cue, 'start', delta, inpStart);
         } else if (e.key === 'Enter') {
           inpStart.blur();
         }
@@ -113,17 +163,12 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
       });
 
       // End Time Input
-      const inpEnd = card.querySelector('.inp-end');
       inpEnd.addEventListener('click', (e) => e.stopPropagation());
       inpEnd.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           const delta = e.key === 'ArrowUp' ? 0.1 : -0.1;
-          const newEnd = Math.max(cue.start + 0.1, Math.round((cue.end + delta) * 10) / 10);
-          cue.end = newEnd;
-          cue.endTimeStr = secondsToSRT(newEnd);
-          inpEnd.value = secondsToDisplay(newEnd);
-          syncLiveOverlay();
+          nudgeCueTime(cue, 'end', delta, inpEnd);
         } else if (e.key === 'Enter') {
           inpEnd.blur();
         }
@@ -141,7 +186,6 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
       });
 
       // Text input
-      const textarea = card.querySelector('.cue-text');
       textarea.addEventListener('input', (e) => {
         cue.text = e.target.value;
         if (previewPlayer.currentTime >= cue.start && previewPlayer.currentTime <= cue.end) {
@@ -358,19 +402,21 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
 
   btnToggleEditorMode.addEventListener('click', () => {
     isRawMode = !isRawMode;
+    btnToggleEditorMode.classList.toggle('is-active', isRawMode);
+    btnToggleEditorMode.setAttribute('aria-pressed', String(isRawMode));
     if (isRawMode) {
       srtTextarea.value = serializeCuesToSRT(getCues());
       cueCardsContainer.classList.add('hidden');
       srtTextarea.classList.remove('hidden');
-      toggleModeIcon.textContent = '🃏';
-      toggleModeText.textContent = 'Chế độ thẻ (Cards)';
+      toggleModeIcon.innerHTML = ICON_CARDS_SVG;
+      toggleModeText.textContent = 'Chế độ thẻ';
     } else {
       setCues(parseSRT(srtTextarea.value));
       renderCueCards();
       srtTextarea.classList.add('hidden');
       cueCardsContainer.classList.remove('hidden');
-      toggleModeIcon.textContent = '📄';
-      toggleModeText.textContent = 'Chế độ mã nguồn (Raw)';
+      toggleModeIcon.innerHTML = ICON_CODE_SVG;
+      toggleModeText.textContent = 'Mã nguồn SRT';
     }
   });
 
