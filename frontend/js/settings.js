@@ -1,44 +1,43 @@
-// frontend/js/settings.js — Dynamic Settings Center & Hardware Diagnostics
+// frontend/js/settings.js — Dynamic Settings Center & Hardware Diagnostics (XSS-Safe)
 import { hexToAssBgr } from './utils.js';
-import { showConfirmModal } from './ui_dialog.js';
+import { showToast, showConfirmModal } from './ui_dialog.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let currentSettings = null;
 let currentDiagnostics = null;
 let activeTab = 'storage';
 let onUpdateCallback = null;
+let settingsPollInterval = null;
 
-// Helper: Show floating toast notification
-export function showToast(message, type = 'success') {
-  let toastContainer = document.getElementById('settingsToastContainer');
-  if (!toastContainer) {
-    toastContainer = document.createElement('div');
-    toastContainer.id = 'settingsToastContainer';
-    toastContainer.className = 'fixed bottom-5 right-5 z-[250] flex flex-col space-y-2 pointer-events-none';
-    document.body.appendChild(toastContainer);
-  }
+function createSvgIcon(paths, { strokeWidth = '1.85', viewBox = '0 0 24 24' } = {}) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', strokeWidth);
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('aria-hidden', 'true');
 
-  const toast = document.createElement('div');
-  const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-red-600' : 'bg-indigo-600';
-  toast.className = `${bg} text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl flex items-center space-x-2 transition-all duration-300 transform translate-y-4 opacity-0 pointer-events-auto`;
-  
-  const icon = type === 'success' ? '✓' : type === 'error' ? '✕' : 'ℹ';
-  toast.innerHTML = `<span class="font-bold text-sm">${icon}</span><span>${message}</span>`;
-  
-  toastContainer.appendChild(toast);
-  requestAnimationFrame(() => {
-    toast.classList.remove('translate-y-4', 'opacity-0');
+  paths.forEach(item => {
+    const el = document.createElementNS(SVG_NS, item.tag || 'path');
+    Object.entries(item.attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    svg.appendChild(el);
   });
-
-  setTimeout(() => {
-    toast.classList.add('translate-y-4', 'opacity-0');
-    setTimeout(() => toast.remove(), 300);
-  }, 3500);
+  return svg;
 }
+
+const DOWNLOAD_ICON_PATHS = [
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M12 4v11m0 0l-4-4m4 4l4-4M4.75 17.25v1.5A1.25 1.25 0 006 20h12a1.25 1.25 0 001.25-1.25v-1.5' } }
+];
+
+const TRASH_ICON_PATHS = [
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M4.75 7h14.5M9.5 7V5a1.25 1.25 0 011.25-1.25h2.5A1.25 1.25 0 0114.5 5v2m-7.5 0l.75 11.75A1.5 1.5 0 009.25 20h5.5a1.5 1.5 0 001.5-1.25L17 7m-6.5 3.75v5.5m3-5.5v5.5' } }
+];
 
 // Convert ASS color (&H00BBGGRR&) to CSS hex (#RRGGBB)
 function assBgrToHex(assStr) {
   if (!assStr) return '#ffff00';
-  const clean = assStr.replace('&H', '').replace('&', '').replace('00', '');
+  const clean = String(assStr).replace('&H', '').replace('&', '').replace('00', '');
   if (clean.length === 6) {
     const b = clean.substring(0, 2);
     const g = clean.substring(2, 4);
@@ -75,20 +74,98 @@ function updateHardwarePill(diag) {
   pill.classList.remove('hidden');
   if (diag.has_nvidia_gpu) {
     pill.dataset.hwMode = 'gpu';
-    dot.className = 'sf-hw-dot sf-hw-dot--gpu';
-    const gpuShort = diag.gpu_name.replace('NVIDIA GeForce ', '').replace('NVIDIA ', '');
+    if (dot) dot.className = 'sf-hw-dot sf-hw-dot--gpu';
+    const gpuName = String(diag.gpu_name || 'NVIDIA GPU');
+    const gpuShort = gpuName.replace('NVIDIA GeForce ', '').replace('NVIDIA ', '');
     const enc = diag.has_nvenc ? 'NVENC' : (diag.cuda_usable ? 'CUDA' : 'CPU');
-    const tooltip = `GPU: ${diag.gpu_name} | VRAM: ${diag.vram_gb} GB | Encoder: ${diag.resolved_encoder} | AI: ${diag.resolved_device.toUpperCase()}`;
-    text.textContent = `${gpuShort} (${enc})`;
-    text.title = tooltip;
+    const tooltip = `GPU: ${gpuName} | VRAM: ${diag.vram_gb} GB | Encoder: ${diag.resolved_encoder} | AI: ${String(diag.resolved_device || 'cpu').toUpperCase()}`;
+    if (text) {
+      text.textContent = `${gpuShort} (${enc})`;
+      text.title = tooltip;
+    }
     pill.title = tooltip;
   } else {
     pill.dataset.hwMode = 'cpu';
-    dot.className = 'sf-hw-dot sf-hw-dot--cpu';
+    if (dot) dot.className = 'sf-hw-dot sf-hw-dot--cpu';
     const tooltip = 'Hệ thống đang chạy trên CPU (chưa phát hiện GPU NVIDIA tương thích)';
-    text.textContent = 'CPU (int8)';
-    text.title = tooltip;
+    if (text) {
+      text.textContent = 'CPU (int8)';
+      text.title = tooltip;
+    }
     pill.title = tooltip;
+  }
+}
+
+function createHwMetricTile(labelText, valText, valModifier = '') {
+  const tile = document.createElement('div');
+  tile.className = 'sf-hw-metric';
+
+  const label = document.createElement('span');
+  label.className = 'sf-hw-metric-label';
+  label.textContent = labelText;
+
+  const val = document.createElement('span');
+  val.className = valModifier ? `sf-hw-metric-val ${valModifier}` : 'sf-hw-metric-val';
+  val.textContent = valText;
+
+  tile.append(label, val);
+  return tile;
+}
+
+function renderHardwareCard(diag) {
+  const gpuCard = document.getElementById('gpuInfoCard');
+  if (!gpuCard || !diag) return;
+
+  gpuCard.replaceChildren();
+
+  if (diag.has_nvidia_gpu) {
+    const head = document.createElement('div');
+    head.className = 'sf-hw-card-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'sf-hw-card-title';
+
+    const dot = document.createElement('span');
+    dot.className = 'sf-hw-dot sf-hw-dot--gpu';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const nameEl = document.createElement('span');
+    nameEl.textContent = String(diag.gpu_name || 'NVIDIA GPU');
+
+    titleWrap.append(dot, nameEl);
+
+    const badge = document.createElement('span');
+    badge.className = diag.cuda_usable ? 'sf-badge sf-badge--ok' : 'sf-badge sf-badge--warn';
+    badge.textContent = diag.cuda_usable ? 'CUDA & NVENC khả dụng' : 'NVENC GPU + CPU int8 AI';
+
+    head.append(titleWrap, badge);
+
+    const metrics = document.createElement('div');
+    metrics.className = 'sf-hw-metrics';
+
+    const encoderText = String(diag.resolved_encoder || (diag.has_nvenc ? 'h264_nvenc' : 'libx264'));
+    const aiDeviceText = String(diag.resolved_device || (diag.cuda_usable ? 'cuda' : 'cpu')).toUpperCase();
+
+    metrics.append(
+      createHwMetricTile('Dung lượng VRAM', `${diag.vram_gb ?? 0} GB`),
+      createHwMetricTile('Bộ mã hóa FFmpeg', encoderText, diag.has_nvenc ? 'sf-hw-metric-val--ok' : ''),
+      createHwMetricTile('Thiết bị AI', aiDeviceText, 'sf-hw-metric-val--accent')
+    );
+
+    gpuCard.append(head, metrics);
+  } else {
+    const notice = document.createElement('div');
+    notice.className = 'sf-hw-cpu-notice';
+
+    const dot = document.createElement('span');
+    dot.className = 'sf-hw-dot sf-hw-dot--cpu';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const msg = document.createElement('span');
+    msg.textContent = 'Không tìm thấy GPU NVIDIA rời. Hệ thống đang sử dụng CPU int8 để xử lý an toàn.';
+
+    notice.append(dot, msg);
+    gpuCard.appendChild(notice);
   }
 }
 
@@ -110,7 +187,6 @@ function populateSettingsForm(settings, diag) {
   const langSelect = document.getElementById('settingWhisperLang');
   if (langSelect) langSelect.value = settings.ai?.language || 'zh';
 
-  // Load and render interactive model cards
   loadModelsList();
 
   // 3. Hardware & Acceleration
@@ -138,44 +214,7 @@ function populateSettingsForm(settings, diag) {
     }
   }
 
-  // GPU Card Info
-  const gpuCard = document.getElementById('gpuInfoCard');
-  if (gpuCard && diag) {
-    if (diag.has_nvidia_gpu) {
-      const badgeText = diag.cuda_usable ? 'CUDA & NVENC Khả dụng' : 'NVENC GPU + CPU int8 AI';
-      const badgeClass = diag.cuda_usable ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300';
-      gpuCard.innerHTML = `
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-emerald-400 flex items-center space-x-1.5">
-            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
-            <span>${diag.gpu_name}</span>
-          </span>
-          <span class="text-[11px] font-mono px-2 py-0.5 rounded ${badgeClass}">${badgeText}</span>
-        </div>
-        <div class="grid grid-cols-3 gap-2 mt-2 text-[11px] text-slate-300">
-          <div class="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-500 block">Dung lượng VRAM:</span>
-            <span class="font-mono font-semibold text-slate-200">${diag.vram_gb} GB</span>
-          </div>
-          <div class="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-500 block">Bộ mã hóa NVENC:</span>
-            <span class="font-semibold ${diag.has_nvenc ? 'text-emerald-400' : 'text-amber-400'}">${diag.has_nvenc ? 'Khả dụng' : 'Không'}</span>
-          </div>
-          <div class="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-500 block">Tăng tốc Render:</span>
-            <span class="font-semibold text-indigo-400">4x – 8x so với CPU</span>
-          </div>
-        </div>
-      `;
-    } else {
-      gpuCard.innerHTML = `
-        <div class="flex items-center space-x-2 text-xs text-amber-300">
-          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-          <span>Không tìm thấy GPU NVIDIA rời. Hệ thống đang sử dụng CPU int8 để xử lý an toàn.</span>
-        </div>
-      `;
-    }
-  }
+  renderHardwareCard(diag);
 
   // 4. Translation
   const transEngine = document.getElementById('settingTransEngine');
@@ -217,121 +256,194 @@ function updateLivePreview() {
   if (!previewBox) return;
 
   const fontName = document.getElementById('settingFontName')?.value || 'Arial Black';
-  const fontSize = document.getElementById('settingFontSize')?.value || 20;
+  const fontSize = parseInt(document.getElementById('settingFontSize')?.value, 10) || 20;
+  const marginV = parseInt(document.getElementById('settingMarginV')?.value, 10) || 140;
   const color = document.getElementById('settingColorPicker')?.value || '#ffff00';
+
+  const scaledBottom = Math.max(4, Math.min(28, Math.round(((marginV - 40) / 220) * 24 + 4)));
 
   previewBox.style.fontFamily = `"${fontName}", sans-serif`;
   previewBox.style.fontSize = `${fontSize}px`;
   previewBox.style.color = color;
+  previewBox.style.marginBottom = `${scaledBottom}px`;
 }
 
 // --- Model Downloader & Manager Logic ---
-let settingsPollInterval = null;
-
 export async function loadModelsList() {
   const container = document.getElementById('modelsManagerContainer');
   try {
     const res = await fetch('/api/models');
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const models = await res.json();
-    renderModelsManager(models);
+    renderModelsManager(Array.isArray(models) ? models : []);
     return models;
   } catch (err) {
-    if (container) container.innerHTML = `<div class="text-center py-4 text-xs text-red-400">Không thể nạp danh sách mô hình: ${err.message}</div>`;
+    if (container) {
+      const errEl = document.createElement('div');
+      errEl.className = 'sf-model-loading sf-model-loading--error';
+      errEl.textContent = `Không thể nạp danh sách mô hình: ${err.message}`;
+      container.replaceChildren(errEl);
+    }
     return [];
   }
 }
 
 export function renderModelsManager(models) {
   const container = document.getElementById('modelsManagerContainer');
-  if (!container || !models) return;
+  if (!container || !Array.isArray(models)) return;
 
-  container.innerHTML = '';
+  container.replaceChildren();
+  const fragment = document.createDocumentFragment();
+
   models.forEach(m => {
+    const modelId = String(m.id ?? '');
+    const modelName = String(m.name ?? modelId);
+    const sizeMb = String(m.size_mb ?? '0');
+    const vramReq = String(m.vram_req ?? '');
+    const descText = String(m.desc ?? '');
+    const installed = Boolean(m.installed);
+    const isDefault = Boolean(m.is_default);
+
     const card = document.createElement('div');
-    card.className = 'p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700/80 transition flex flex-col space-y-2.5';
-    card.id = `modelCard_${m.id}`;
+    card.className = isDefault ? 'sf-model-card is-default' : 'sf-model-card';
+    card.id = `modelCard_${modelId}`;
 
-    const statusBadge = m.installed
-      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">✓ Đã có sẵn</span>`
-      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">Chưa tải</span>`;
+    // Header row: name + badges | specs
+    const head = document.createElement('div');
+    head.className = 'sf-model-head';
 
-    const defaultBadge = m.is_default
-      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">⭐ Mặc định</span>`
-      : '';
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'sf-model-title-group';
 
-    card.innerHTML = `
-      <div class="flex items-center justify-between">
-        <div class="flex items-center space-x-2">
-          <span class="text-xs font-bold text-white">${m.name}</span>
-          ${statusBadge}
-          ${defaultBadge}
-        </div>
-        <div class="flex items-center space-x-2 text-[11px] font-mono text-slate-400">
-          <span>${m.size_mb} MB</span>
-          <span class="text-slate-600">&bull;</span>
-          <span class="text-slate-400">${m.vram_req}</span>
-        </div>
-      </div>
-      
-      <p class="text-[11px] text-slate-400 leading-relaxed">${m.desc}</p>
+    const nameEl = document.createElement('span');
+    nameEl.className = 'sf-model-name';
+    nameEl.textContent = modelName;
+    titleGroup.appendChild(nameEl);
 
-      <!-- Action buttons & Progress row -->
-      <div class="flex items-center justify-between pt-1">
-        <div class="flex items-center space-x-2">
-          ${!m.installed ? `
-            <button type="button" class="btn-dl-model px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs transition flex items-center space-x-1" data-id="${m.id}">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-              <span>Tải về (${m.size_mb} MB)</span>
-            </button>
-          ` : `
-            ${!m.is_default ? `
-              <button type="button" class="btn-select-default-model px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-xs transition border border-slate-700" data-id="${m.id}">
-                Chọn làm mặc định
-              </button>
-            ` : ''}
-            <button type="button" class="btn-del-model p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition border border-transparent hover:border-red-500/20 ${m.is_default ? 'opacity-30 pointer-events-none' : ''}" data-id="${m.id}" title="${m.is_default ? 'Không thể xóa mô hình mặc định' : 'Xóa mô hình khỏi ổ đĩa'}">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-            </button>
-          `}
-        </div>
+    const statusBadge = document.createElement('span');
+    statusBadge.className = installed ? 'sf-badge sf-badge--ok' : 'sf-badge sf-badge--neutral';
+    statusBadge.textContent = installed ? 'Đã tải' : 'Chưa tải';
+    titleGroup.appendChild(statusBadge);
 
-        <!-- Inline Progress (hidden unless downloading this model) -->
-        <div id="inlineProgress_${m.id}" class="hidden flex-1 ml-4 space-y-1">
-          <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-            <span class="inline-status">Đang tải...</span>
-            <span class="inline-pct font-bold text-indigo-400">0%</span>
-          </div>
-          <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden border border-slate-800">
-            <div class="inline-bar bg-gradient-to-r from-indigo-500 to-emerald-400 h-full w-0 transition-all duration-300 rounded-full"></div>
-          </div>
-        </div>
-      </div>
-    `;
+    if (isDefault) {
+      const defBadge = document.createElement('span');
+      defBadge.className = 'sf-badge sf-badge--accent';
+      defBadge.textContent = 'Mặc định';
+      titleGroup.appendChild(defBadge);
+    }
 
-    card.querySelector('.btn-dl-model')?.addEventListener('click', () => {
-      triggerDownloadInSettings(m.id);
-    });
+    const specs = document.createElement('div');
+    specs.className = 'sf-model-specs';
 
-    card.querySelector('.btn-select-default-model')?.addEventListener('click', async () => {
-      await saveModelAsDefault(m.id);
-    });
+    const sizeEl = document.createElement('span');
+    sizeEl.textContent = `${sizeMb} MB`;
+    specs.appendChild(sizeEl);
 
-    card.querySelector('.btn-del-model')?.addEventListener('click', async () => {
-      const confirmed = await showConfirmModal({
-        title: 'Xóa mô hình AI',
-        message: `Bạn có chắc muốn xóa mô hình '${m.name}' khỏi máy tính để giải phóng dung lượng không?`,
-        confirmText: 'Xóa mô hình',
-        cancelText: 'Giữ lại',
-        isDanger: true
-      });
-      if (confirmed) {
-        await deleteModelFromDisk(m.id);
+    if (vramReq) {
+      const sep = document.createElement('span');
+      sep.className = 'sf-model-sep';
+      sep.textContent = '•';
+      const vramEl = document.createElement('span');
+      vramEl.textContent = vramReq;
+      specs.append(sep, vramEl);
+    }
+
+    head.append(titleGroup, specs);
+
+    // Description
+    const descEl = document.createElement('p');
+    descEl.className = 'sf-model-desc';
+    descEl.textContent = descText;
+
+    // Footer: actions + inline progress
+    const foot = document.createElement('div');
+    foot.className = 'sf-model-foot';
+
+    const actions = document.createElement('div');
+    actions.className = 'sf-model-actions';
+
+    if (!installed) {
+      const dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.className = 'btn-dl-model sf-qbtn sf-qbtn--accent';
+      dlBtn.dataset.id = modelId;
+      dlBtn.appendChild(createSvgIcon(DOWNLOAD_ICON_PATHS));
+      const dlLabel = document.createElement('span');
+      dlLabel.textContent = `Tải về (${sizeMb} MB)`;
+      dlBtn.appendChild(dlLabel);
+      dlBtn.addEventListener('click', () => triggerDownloadInSettings(modelId));
+      actions.appendChild(dlBtn);
+    } else {
+      if (!isDefault) {
+        const defBtn = document.createElement('button');
+        defBtn.type = 'button';
+        defBtn.className = 'btn-select-default-model sf-qbtn';
+        defBtn.dataset.id = modelId;
+        defBtn.textContent = 'Chọn làm mặc định';
+        defBtn.addEventListener('click', async () => {
+          await saveModelAsDefault(modelId);
+        });
+        actions.appendChild(defBtn);
       }
-    });
 
-    container.appendChild(card);
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-del-model sf-icon-danger-btn';
+      delBtn.dataset.id = modelId;
+      delBtn.disabled = isDefault;
+      delBtn.title = isDefault ? 'Không thể xóa mô hình mặc định' : 'Xóa mô hình khỏi ổ đĩa';
+      delBtn.setAttribute('aria-label', isDefault ? 'Không thể xóa mô hình mặc định' : `Xóa mô hình ${modelName}`);
+      delBtn.appendChild(createSvgIcon(TRASH_ICON_PATHS));
+      if (!isDefault) {
+        delBtn.addEventListener('click', async () => {
+          const confirmed = await showConfirmModal({
+            title: 'Xóa mô hình AI',
+            message: `Bạn có chắc muốn xóa mô hình '${modelName}' khỏi máy tính để giải phóng dung lượng không?`,
+            confirmText: 'Xóa mô hình',
+            cancelText: 'Giữ lại',
+            isDanger: true
+          });
+          if (confirmed) {
+            await deleteModelFromDisk(modelId);
+          }
+        });
+      }
+      actions.appendChild(delBtn);
+    }
+
+    // Inline progress (hidden unless downloading this model)
+    const inlineProg = document.createElement('div');
+    inlineProg.id = `inlineProgress_${modelId}`;
+    inlineProg.className = 'sf-model-progress hidden';
+
+    const progRow = document.createElement('div');
+    progRow.className = 'sf-model-progress-row';
+
+    const statusSpan = document.createElement('span');
+    statusSpan.className = 'inline-status';
+    statusSpan.textContent = 'Đang tải...';
+
+    const pctSpan = document.createElement('span');
+    pctSpan.className = 'inline-pct sf-model-progress-pct';
+    pctSpan.textContent = '0%';
+
+    progRow.append(statusSpan, pctSpan);
+
+    const track = document.createElement('div');
+    track.className = 'sf-progress-track sf-progress-track--slim';
+
+    const bar = document.createElement('div');
+    bar.className = 'sf-progress-fill inline-bar';
+    track.appendChild(bar);
+
+    inlineProg.append(progRow, track);
+
+    foot.append(actions, inlineProg);
+    card.append(head, descEl, foot);
+    fragment.appendChild(card);
   });
+
+  container.appendChild(fragment);
 }
 
 async function saveModelAsDefault(modelId) {
@@ -354,10 +466,14 @@ async function saveModelAsDefault(modelId) {
 
 async function deleteModelFromDisk(modelId) {
   try {
-    const res = await fetch(`/api/models/${modelId}`, { method: 'DELETE' });
+    const res = await fetch(`/api/models/${encodeURIComponent(modelId)}`, { method: 'DELETE' });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Không thể xóa mô hình');
+      let detail = 'Không thể xóa mô hình';
+      try {
+        const err = await res.json();
+        if (err?.detail) detail = err.detail;
+      } catch (_) {}
+      throw new Error(detail);
     }
     showToast(`Đã xóa mô hình '${modelId}' thành công.`, 'info');
     await loadModelsList();
@@ -375,12 +491,16 @@ function triggerDownloadInSettings(modelId) {
   })
   .then(async res => {
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Không thể bắt đầu tải');
+      let detail = 'Không thể bắt đầu tải';
+      try {
+        const err = await res.json();
+        if (err?.detail) detail = err.detail;
+      } catch (_) {}
+      throw new Error(detail);
     }
     return res.json();
   })
-  .then(data => {
+  .then(() => {
     showToast(`Bắt đầu tải mô hình '${modelId}'...`, 'info');
     const inlineEl = document.getElementById(`inlineProgress_${modelId}`);
     if (inlineEl) inlineEl.classList.remove('hidden');
@@ -391,7 +511,8 @@ function triggerDownloadInSettings(modelId) {
         const pRes = await fetch('/api/models/progress');
         if (!pRes.ok) return;
         const pData = await pRes.json();
-        
+        const clampedPct = Math.max(0, Math.min(100, Math.round(Number(pData.percent) || 0)));
+
         const cardProgress = document.getElementById(`inlineProgress_${pData.model_id}`);
         if (cardProgress) {
           cardProgress.classList.remove('hidden');
@@ -399,9 +520,11 @@ function triggerDownloadInSettings(modelId) {
           const pctSpan = cardProgress.querySelector('.inline-pct');
           const barSpan = cardProgress.querySelector('.inline-bar');
 
-          if (statusSpan) statusSpan.textContent = `Đang tải: ${pData.speed_mbps} MB/s (${pData.downloaded_mb}/${pData.total_mb} MB)`;
-          if (pctSpan) pctSpan.textContent = `${pData.percent}%`;
-          if (barSpan) barSpan.style.width = `${pData.percent}%`;
+          if (statusSpan) {
+            statusSpan.textContent = `Đang tải: ${pData.speed_mbps ?? '0.0'} MB/s (${pData.downloaded_mb ?? 0}/${pData.total_mb ?? 0} MB)`;
+          }
+          if (pctSpan) pctSpan.textContent = `${clampedPct}%`;
+          if (barSpan) barSpan.style.width = `${clampedPct}%`;
         }
 
         if (pData.status === 'COMPLETED') {
@@ -413,7 +536,7 @@ function triggerDownloadInSettings(modelId) {
         } else if (pData.status === 'FAILED') {
           clearInterval(settingsPollInterval);
           settingsPollInterval = null;
-          showToast(`Lỗi tải mô hình: ${pData.error}`, 'error');
+          showToast(`Lỗi tải mô hình: ${pData.error || 'Không rõ nguyên nhân'}`, 'error');
           await loadModelsList();
         }
       } catch (err) {
@@ -432,14 +555,14 @@ export function openSettingsModal(defaultTab = 'storage') {
 
   switchTab(defaultTab);
   modal.classList.add('open');
-  modal.classList.remove('pointer-events-none', 'opacity-0');
+  modal.setAttribute('aria-hidden', 'false');
 }
 
 export function closeSettingsModal() {
   const modal = document.getElementById('settingsModal');
   if (!modal) return;
   modal.classList.remove('open');
-  modal.classList.add('pointer-events-none', 'opacity-0');
+  modal.setAttribute('aria-hidden', 'true');
 }
 
 function switchTab(tabId) {
@@ -451,44 +574,53 @@ function switchTab(tabId) {
   const tabPanels = document.querySelectorAll('.settings-tab-panel');
 
   tabButtons.forEach(btn => {
-    if (btn.dataset.tab === tabId) {
-      btn.className = 'settings-tab-btn w-full flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 transition text-left';
-    } else {
-      btn.className = 'settings-tab-btn w-full flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent transition text-left';
-    }
+    const isSelected = btn.dataset.tab === tabId;
+    btn.classList.toggle('is-active', isSelected);
+    btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
   });
 
   tabPanels.forEach(panel => {
-    if (panel.dataset.panel === tabId) {
-      panel.classList.remove('hidden');
-    } else {
-      panel.classList.add('hidden');
-    }
+    panel.classList.toggle('hidden', panel.dataset.panel !== tabId);
   });
 }
 
 async function handleBrowseFolder() {
   const btn = document.getElementById('btnBrowseOutputDir');
-  const originalText = btn ? btn.innerHTML : '';
+  const iconEl = btn?.querySelector('.sf-btn-icon');
+  const spinnerEl = btn?.querySelector('.sf-btn-spinner');
+  const labelEl = btn?.querySelector('.sf-btn-label');
+
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<svg class="w-3.5 h-3.5 animate-spin inline mr-1" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang mở...`;
+    iconEl?.classList.add('hidden');
+    spinnerEl?.classList.remove('hidden');
+    if (labelEl) labelEl.textContent = 'Đang mở...';
   }
 
   try {
     const res = await fetch('/api/settings/browse-folder', { method: 'POST' });
+    if (!res.ok) {
+      let detail = `Không thể mở hộp thoại chọn thư mục (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.detail) detail = err.detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
     const data = await res.json();
     if (data.path) {
       const outDirInput = document.getElementById('settingOutputDir');
       if (outDirInput) outDirInput.value = data.path;
-      showToast(`Đã chọn: ${data.path}`);
+      showToast(`Đã chọn: ${data.path}`, 'success');
     }
   } catch (err) {
     showToast('Lỗi mở hộp thoại chọn thư mục: ' + err.message, 'error');
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = originalText;
+      iconEl?.classList.remove('hidden');
+      spinnerEl?.classList.add('hidden');
+      if (labelEl) labelEl.textContent = 'Thay đổi...';
     }
   }
 }
@@ -497,7 +629,6 @@ async function handleSaveSettings() {
   const btn = document.getElementById('btnSaveSettings');
   if (btn) btn.disabled = true;
 
-  // Gather values
   const colorHex = document.getElementById('settingColorPicker')?.value || '#ffff00';
   const payload = {
     storage: {
@@ -541,7 +672,6 @@ async function handleSaveSettings() {
     if (onUpdateCallback) {
       onUpdateCallback(currentSettings);
     }
-    // Refresh hardware indicator
     loadSettings();
   } catch (err) {
     showToast('Lỗi khi lưu cài đặt: ' + err.message, 'error');
@@ -558,9 +688,7 @@ async function handleResetSettings() {
     cancelText: 'Hủy bỏ',
     isDanger: true
   });
-  if (!confirmed) {
-    return;
-  }
+  if (!confirmed) return;
 
   try {
     const res = await fetch('/api/settings/reset', { method: 'POST' });
@@ -598,11 +726,14 @@ export function initSettings({ onSettingsUpdated } = {}) {
     if (e.target === modal) closeSettingsModal();
   });
 
-  // Esc key listener
+  // Esc key listener (guarded when Studio Error or Confirm dialog is visible)
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal && modal.classList.contains('open')) {
-      closeSettingsModal();
-    }
+    if (e.defaultPrevented || e.key !== 'Escape' || !modal || !modal.classList.contains('open')) return;
+    const errorOpen = !document.getElementById('studioErrorModal')?.classList.contains('hidden');
+    const confirmOpen = !document.getElementById('studioConfirmModal')?.classList.contains('hidden');
+    if (errorOpen || confirmOpen) return;
+    e.preventDefault();
+    closeSettingsModal();
   });
 
   // Actions
@@ -613,12 +744,19 @@ export function initSettings({ onSettingsUpdated } = {}) {
   // Open output dir in Windows Explorer
   document.getElementById('btnOpenOutputDir')?.addEventListener('click', async () => {
     const p = document.getElementById('settingOutputDir')?.value;
-    if (p) {
-      try {
-        await fetch(`/api/open-folder?path=${encodeURIComponent(p)}`);
-      } catch (err) {
-        showToast('Lỗi mở thư mục: ' + err.message, 'error');
+    if (!p) return;
+    try {
+      const res = await fetch(`/api/open-folder?path=${encodeURIComponent(p)}`);
+      if (!res.ok) {
+        let detail = `Không thể mở thư mục (${res.status})`;
+        try {
+          const err = await res.json();
+          if (err?.detail) detail = err.detail;
+        } catch (_) {}
+        throw new Error(detail);
       }
+    } catch (err) {
+      showToast('Lỗi mở thư mục: ' + err.message, 'error');
     }
   });
 
