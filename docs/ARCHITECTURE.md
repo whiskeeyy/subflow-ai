@@ -98,7 +98,7 @@ d:\DVRT/
 │   ├── css/
 │   │   ├── tokens.css          # Design tokens (charcoal + Playhead Teal #14B8A6, font Segoe UI / Cascadia Mono)
 │   │   ├── utilities.css       # Utility class cục bộ thay Tailwind CDN (100% offline)
-│   │   ├── studio.css          # App Shell, Top Navbar 52px 3 cột, Single/Batch Workspace, Subtitle Studio & History Drawer
+│   │   ├── studio.css          # Toàn bộ hệ thống giao diện Broadcast Charcoal + Playhead Teal (Navbar, Single/Batch, Studio, Drawer, Modals, Toasts)
 │   │   └── app.css             # Custom scrollbar, History Drawer, Settings/Wizard animations & Cue Card active state
 │   ├── assets/
 │   │   ├── logo.svg            # Logo vector SubFlow AI
@@ -111,9 +111,9 @@ d:\DVRT/
 │       ├── player.js           # Đồng bộ HTML5 Video Player với subtitle overlay (#subOverlay) thời gian thực
 │       ├── batch.js            # Upload hàng loạt, polling /api/batch/status, chuyển đổi video đang duyệt, render DOM chống XSS
 │       ├── history.js          # Project History Drawer (trượt phải 360px, tìm kiếm, phím Escape, render DOM chống XSS)
-│       ├── settings.js         # Settings Center 6 Tabs, tải/xóa/chọn mặc định model AI, hardware diagnostics
-│       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper
-│       ├── ui_dialog.js        # Studio Error Modal (gợi ý + traceback), Confirm Modal & Toast (top-4 right-4)
+│       ├── settings.js         # Settings Center 6 Tabs (render DOM chống XSS), quản lý model AI, hardware diagnostics, dùng chung showToast từ ui_dialog.js
+│       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper, hỗ trợ Escape & dùng chung showToast
+│       ├── ui_dialog.js        # Studio Error/Confirm Modals (phân lớp phím Escape) & hệ thống Toast thống nhất duy nhất (#toastContainer, chống XSS)
 │       └── utils.js            # Parse/serialize SRT, convert sang WebVTT, chuyển màu Hex <-> ASS BGR
 ├── .agents/
 │   └── skills/                 # 5 skill nội bộ subflow-* + 3 community skills (frontend-design, test-driven-development, systematic-debugging)
