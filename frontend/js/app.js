@@ -318,23 +318,31 @@ tabBtnBatch?.addEventListener('click', () => switchWorkspace('batch'));
 
 // Batch Dropzone Listeners
 batchDropzone?.addEventListener('click', () => batchFileInput?.click());
+batchDropzone?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    batchFileInput?.click();
+  }
+});
 batchDropzone?.addEventListener('dragover', (e) => {
   e.preventDefault();
-  batchDropzone.classList.add('border-indigo-500', 'bg-indigo-500/5');
+  batchDropzone.classList.add('is-dragover');
 });
 batchDropzone?.addEventListener('dragleave', () => {
-  batchDropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+  batchDropzone.classList.remove('is-dragover');
 });
 batchDropzone?.addEventListener('drop', (e) => {
   e.preventDefault();
-  batchDropzone.classList.remove('border-indigo-500', 'bg-indigo-500/5');
+  batchDropzone.classList.remove('is-dragover');
   if (e.dataTransfer.files?.length) {
-    uploadBatchFiles(e.dataTransfer.files);
+    uploadBatchFiles(Array.from(e.dataTransfer.files));
   }
 });
 batchFileInput?.addEventListener('change', (e) => {
   if (e.target.files?.length) {
-    uploadBatchFiles(e.target.files);
+    const files = Array.from(e.target.files);
+    e.target.value = '';
+    uploadBatchFiles(files);
   }
 });
 
@@ -407,6 +415,9 @@ window.addEventListener('history:edit', async (e) => {
   currentTaskId = taskId;
   try {
     const srtRes = await fetch(srtUrl);
+    if (!srtRes.ok) {
+      throw new Error(`Không thể tải tệp phụ đề (${srtRes.status})`);
+    }
     const srtText = await srtRes.text();
     originalAiSrt = srtText;
     srtTextarea.value = srtText;
@@ -422,6 +433,10 @@ window.addEventListener('history:edit', async (e) => {
     appendLog(`Đang chỉnh sửa lại dự án: ${taskId}`, 'warn');
   } catch(err) {
     appendLog(`Lỗi tải dự án: ${err.message}`, 'error');
+    showErrorModal({
+      title: 'Không thể mở dự án để chỉnh sửa',
+      message: err.message
+    });
   }
 });
 
@@ -544,11 +559,19 @@ btnConfirmSrt.addEventListener('click', async () => {
     appendLog(`Lưu kịch bản và bắt đầu nhúng phụ đề cho "${currentTaskTitle || currentTaskId}"...`, 'system');
     try {
       // 1. Lưu SRT đã sửa
-      await fetch(`/api/batch/task/${currentTaskId}/save-srt`, {
+      const saveRes = await fetch(`/api/batch/task/${encodeURIComponent(currentTaskId)}/save-srt`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ srt_content: editedSrt })
       });
+      if (!saveRes.ok) {
+        let saveErr = 'Không thể lưu nội dung phụ đề';
+        try {
+          const errBody = await saveRes.json();
+          if (errBody?.detail) saveErr = errBody.detail;
+        } catch (_) {}
+        throw new Error(saveErr);
+      }
 
       // 2. Kích hoạt lệnh nhúng (non-blocking)
       const res = await fetch('/api/batch/render-task', {
