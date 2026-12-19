@@ -185,22 +185,29 @@ flowchart LR
 ### 2.3. Workspace Hàng Đợi (Batch Tab) & Ngăn Kéo Lịch Sử (History Drawer)
 
 ```text
-+--- TAB HANG DOI (BATCH WORKFLOW) ---------------------------+  +--- HISTORY DRAWER (Truot phai) ---+
-| 1. THEM NHIEU VIDEO VAO HANG DOI XU LY AI                   |  | Thu vien du an               [ X ] |
-| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  +------------------------------------+
-| |  Keo tha 5-20 video MP4 vao day (hoac nhap de chon)     | |  | [Q Tim kiem du an...             ] |
-| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  +------------------------------------+
-|                                                             |  | HOM NAY                            |
-| DANH SACH VIDEO TRONG HANG DOI  [Nhung hang loat (1 san sang)] | > video_douyin_01.mp4      14:32  |
-| +---------------------------------------------------------+ |  |   [xem lai] [Chinh sua]            |
-| | video_01.mp4 | Cho duyet kich ban (80%) | [Duyet / Sua] | |  | > review_sanpham.mp4       11:05  |
-| +---------------------------------------------------------+ |  |   [xem lai] [Chinh sua]            |
-| | video_02.mp4 | Dang nhung phu de (88%)  | [Dang render] | |  |                                    |
-| +---------------------------------------------------------+ |  | HOM QUA                            |
-| | video_03.mp4 | Hoan thanh 100%          | [Xem] [Tai]   | |  | > clip_ngan_03.mp4         20:14  |
-| +---------------------------------------------------------+ |  |   [xem lai] [Chinh sua]            |
-+-------------------------------------------------------------+  +------------------------------------+
++--- TAB HANG DOI (BATCH WORKFLOW) ---------------------------+  +--- HISTORY DRAWER (360px) --------+
+| [Layers] Nhap nhieu video vao hang doi      MP4 / MOV / MKV |  | Thu vien du an               [ X ]  |
+| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  +-------------------------------------+
+| |     Keo tha nhieu tep video vao day hoac nhap de chon   | |  | [Q] Tim kiem du an...               |
+| | Tu dong boc tach va dich tuan tu; duyet tung video...   | |  +-------------------------------------+
+| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  | Hom nay                             |
+|                                                             |  | (o) video_douyin_01.mp4       14:32 |
+| [Queue] Danh sach hang doi [3 video]                        |  |     [Xem] [Chinh sua]               |
+|                              [ Nhung hang loat (1 san sang) ]  | (o) review_sanpham.mp4        11:05 |
+| +=========================================================+ |  |     [Xem] [Chinh sua]               |
+| || video_01.mp4 | Cho duyet | Dang bien tap | [Duyet phu de] | |                                     |
+| +=========================================================+ |  | Hom qua                             |
+| | video_02.mp4  | Dang nhung (63%)  [========....]        | |  | (o) clip_ngan_03.mp4          20:14 |
+| +---------------------------------------------------------+ |  |     [Xem] [Chinh sua]               |
+| | video_03.mp4  | Hoan tat 100%     [Xem] [Tai] [Sua]     | |  +-------------------------------------+
++-------------------------------------------------------------+  | SubFlow AI — Toi da 50 du an gan nhat|
+                                                                 +-------------------------------------+
 ```
+
+> **Ghi chú Workspace Hàng Đợi & Ngăn Kéo Lịch Sử**:
+> - **Batch Multi-File Ingest & Queue** (`#batchWorkflowSection`, `#batchDropzone`, `#batchSection`, `#batchQueueList`): Dropzone hỗ trợ kéo-thả (`.is-dragover`) và bàn phím (`Enter`/`Space`). Bảng `#batchSection` luôn hiển thị (kèm trạng thái trống khi 0 video), badge đếm dạng `tabular-nums`, nút chính `#btnBatchRenderAll` màu Playhead Teal tự bật/tắt theo số video sẵn sàng. Mỗi hàng hiển thị nhãn trạng thái (`pending`, `processing`, `waiting_review`, `rendering`, `done`, `error`), thanh tiến độ phẳng Playhead Teal, và rail trái Playhead Teal (`.is-editing` + `"Đang biên tập"`) khi video đang mở trong Subtitle Editor.
+> - **Project History Drawer** (`#historyOverlay`, `#historyDrawer`, `#historySearch`, `#historyList`): Ngăn kéo trượt phải rộng `360px` (`role="dialog" aria-modal="true"`), hỗ trợ đóng bằng phím `Escape`, click nền scrim hoặc nút đóng kèm đồng bộ focus. Hỗ trợ tìm kiếm trực tiếp, nhóm theo ngày (`Hôm nay`, `Hôm qua`, ...), nút `Xem`/`Chỉnh sửa` và chân trang `"SubFlow AI — Tối đa 50 dự án gần nhất"`.
+> - **An toàn DOM/XSS & `fetch()`**: Toàn bộ hàng đợi (`batch.js`) và danh sách lịch sử (`history.js`) được dựng thuần bằng `document.createElement` + `textContent`/`.title`/`.dataset` (không nội suy `innerHTML`), `sanitizeUrl()` chặn liên kết không an toàn, và các yêu cầu `fetch()` kiểm tra `res.ok` để báo lỗi qua `#studioErrorModal`.
 
 ### 2.4. Trung Tâm Cài Đặt 6 Tabs (`#settingsModal`) & First-Run Wizard (`#wizardModal`)
 
