@@ -50,13 +50,18 @@
 
 /* Settings Modal */
 #settingsModal {
-  transition: opacity 0.25s ease-out;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1)),
+              visibility 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #settingsModal .modal-dialog {
-  transition: transform 0.25s ease-out;
-  transform: scale(0.96);
+  transform: scale(0.97);
+  transition: transform 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #settingsModal.open {
+  visibility: visible;
   opacity: 1;
   pointer-events: auto;
 }
@@ -66,13 +71,18 @@
 
 /* First-Run Wizard Modal */
 #wizardModal {
-  transition: opacity 0.25s ease-out;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1)),
+              visibility 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #wizardModal .wizard-dialog {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  transform: scale(0.95);
+  transform: scale(0.97);
+  transition: transform 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #wizardModal.open {
+  visibility: visible;
   opacity: 1;
   pointer-events: auto;
 }
@@ -83,9 +93,9 @@
 /* Studio Dialogs & Modals */
 #studioErrorModal,
 #studioConfirmModal {
-  transition: opacity 0.2s ease-out;
+  transition: opacity 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
-#studioErrorModal > div,
-#studioConfirmModal > div {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+#studioErrorModal > .sf-modal-shell,
+#studioConfirmModal > .sf-modal-shell {
+  transition: transform 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
