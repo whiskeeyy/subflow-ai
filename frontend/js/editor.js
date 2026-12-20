@@ -5,6 +5,7 @@ import { showToast } from './ui_dialog.js';
 export function initEditor({ cueCardsContainer, studioQualityBar, srtTextarea, cueCountBadge, btnToggleEditorMode, toggleModeIcon, toggleModeText, btnExportSrt, btnExportVtt, btnResetSrt, subColorPicker, subColorVal, subFontSizeSlider, subFontSizeVal, subMarginVSlider, subMarginVVal, subOverlay, previewPlayer, appendLog, getCues, setCues, getOriginalAiSrt, syncLiveOverlay, onRetranslateCue }) {
 
   let isRawMode = false;
+  let rawSyncTimer = null;
   const lastJumpIdx = { cjk: -1, fast: -1 };
 
   const ICON_CODE_SVG = `<svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3m-5-9l-2 12"/></svg>`;
@@ -41,11 +42,23 @@ export function initEditor({ cueCardsContainer, studioQualityBar, srtTextarea, c
     }
   }
 
-  function jumpToNextMatchingCue(matchingIndices, kind) {
-    if (!matchingIndices.length) return;
+  function getMatchingCueIndices(kind) {
+    const cues = getCues();
+    const indices = [];
+    cues.forEach((cue, idx) => {
+      if (kind === 'cjk' && hasCJK(cue.text)) indices.push(idx);
+      else if (kind === 'fast' && calculateCueCPS(cue) > 20) indices.push(idx);
+    });
+    return indices;
+  }
+
+  function jumpToNextMatchingCue(kind) {
     if (isRawMode) {
       btnToggleEditorMode?.click();
     }
+    const matchingIndices = getMatchingCueIndices(kind);
+    if (!matchingIndices.length) return;
+
     const prev = lastJumpIdx[kind];
     let nextIndex = matchingIndices.find((idx) => idx > prev);
     if (nextIndex === undefined) {
@@ -117,7 +130,7 @@ export function initEditor({ cueCardsContainer, studioQualityBar, srtTextarea, c
       btnCjk.className = 'sf-quality-chip sf-quality-chip--danger';
       btnCjk.title = 'Nhấp để nhảy tới câu phụ đề còn sót chữ Hán tiếp theo';
       btnCjk.textContent = `Sót chữ Hán: ${cjkIndices.length}`;
-      btnCjk.addEventListener('click', () => jumpToNextMatchingCue(cjkIndices, 'cjk'));
+      btnCjk.addEventListener('click', () => jumpToNextMatchingCue('cjk'));
       studioQualityBar.appendChild(btnCjk);
     }
 
@@ -127,7 +140,7 @@ export function initEditor({ cueCardsContainer, studioQualityBar, srtTextarea, c
       btnFast.className = 'sf-quality-chip sf-quality-chip--warn';
       btnFast.title = 'Nhấp để nhảy tới câu phụ đề có tốc độ đọc >20 ký tự/giây tiếp theo';
       btnFast.textContent = `Đọc nhanh (>20 ch/s): ${fastIndices.length}`;
-      btnFast.addEventListener('click', () => jumpToNextMatchingCue(fastIndices, 'fast'));
+      btnFast.addEventListener('click', () => jumpToNextMatchingCue('fast'));
       studioQualityBar.appendChild(btnFast);
     }
   }
@@ -554,7 +567,23 @@ export function initEditor({ cueCardsContainer, studioQualityBar, srtTextarea, c
   subFontSizeSlider.addEventListener('input', updateSubOverlayStyle);
   subMarginVSlider.addEventListener('input', updateSubOverlayStyle);
 
+  srtTextarea?.addEventListener('input', () => {
+    if (!isRawMode) return;
+    if (rawSyncTimer) clearTimeout(rawSyncTimer);
+    rawSyncTimer = setTimeout(() => {
+      const parsed = parseSRT(srtTextarea.value);
+      setCues(parsed);
+      cueCountBadge.textContent = `${parsed.length} câu phụ đề`;
+      updateQualityBar();
+      syncLiveOverlay();
+    }, 180);
+  });
+
   btnToggleEditorMode.addEventListener('click', () => {
+    if (rawSyncTimer) {
+      clearTimeout(rawSyncTimer);
+      rawSyncTimer = null;
+    }
     isRawMode = !isRawMode;
     btnToggleEditorMode.classList.toggle('is-active', isRawMode);
     btnToggleEditorMode.setAttribute('aria-pressed', String(isRawMode));

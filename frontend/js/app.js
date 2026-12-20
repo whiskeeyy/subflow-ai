@@ -96,6 +96,7 @@ const btnQuickBatchReset = $('btnQuickBatchReset');
 
 let cachedSettingsSnapshot = null;
 let cachedModelsList = [];
+let cachedHasOpenAiKey = false;
 let quickRunInitialized = false;
 
 function getQuickBarRefs(mode) {
@@ -163,18 +164,49 @@ function populateQuickModelOptions(selectEl, models, desiredValue) {
   }
 }
 
+function syncQuickEngineOptions(selectEl, desiredEngine) {
+  if (!selectEl) return;
+  const openaiOpt = selectEl.querySelector('option[value="openai"]');
+  if (openaiOpt) {
+    openaiOpt.disabled = !cachedHasOpenAiKey;
+    openaiOpt.textContent = cachedHasOpenAiKey
+      ? 'OpenAI GPT-4o mini'
+      : 'OpenAI GPT-4o mini (chưa có API key)';
+  }
+  const target = (desiredEngine === 'openai' && !cachedHasOpenAiKey)
+    ? 'google_gtx'
+    : (desiredEngine || 'google_gtx');
+  selectEl.value = target;
+}
+
 function updateQuickBarBadge(mode) {
   const refs = getQuickBarRefs(mode);
   if (!refs.badge) return;
   const defaults = getSettingsDefaults();
+  const selectedModelOpt = refs.model?.selectedOptions?.[0];
+  const modelSelectable = Boolean(selectedModelOpt && !selectedModelOpt.disabled);
   const modelVal = refs.model?.value || defaults.whisper_model;
   const langVal = refs.lang?.value || defaults.language;
-  const engineVal = refs.engine?.value || defaults.translation_engine;
+  const selectedEngineOpt = refs.engine?.selectedOptions?.[0];
+  const engineVal = (selectedEngineOpt && !selectedEngineOpt.disabled)
+    ? refs.engine.value
+    : 'google_gtx';
+
+  const defaultModelInstalled = cachedModelsList.some(
+    m => String(m.id ?? '') === defaults.whisper_model && Boolean(m.installed)
+  );
+  const firstInstalledModel = cachedModelsList.find(m => Boolean(m.installed));
+  const effectiveDefaultModel = defaultModelInstalled
+    ? defaults.whisper_model
+    : (firstInstalledModel ? String(firstInstalledModel.id ?? '') : defaults.whisper_model);
+  const effectiveDefaultEngine = (defaults.translation_engine === 'openai' && !cachedHasOpenAiKey)
+    ? 'google_gtx'
+    : defaults.translation_engine;
 
   const isCustom = (
-    modelVal !== defaults.whisper_model ||
+    (modelSelectable && modelVal !== effectiveDefaultModel) ||
     langVal !== defaults.language ||
-    engineVal !== defaults.translation_engine
+    engineVal !== effectiveDefaultEngine
   );
   refs.badge.classList.toggle('is-custom', isCustom);
   refs.badge.textContent = isCustom ? 'Đã tùy chỉnh lần chạy' : 'Chỉ áp dụng lần chạy này';
@@ -185,7 +217,22 @@ function syncQuickBarToDefaults(mode) {
   const defaults = getSettingsDefaults();
   populateQuickModelOptions(refs.model, cachedModelsList, defaults.whisper_model);
   if (refs.lang) refs.lang.value = defaults.language;
-  if (refs.engine) refs.engine.value = defaults.translation_engine;
+  syncQuickEngineOptions(refs.engine, defaults.translation_engine);
+  updateQuickBarBadge(mode);
+}
+
+function applyQuickRunOptionsToMode(mode, opts) {
+  if (!opts || typeof opts !== 'object') return;
+  const refs = getQuickBarRefs(mode);
+  if (opts.whisper_model) {
+    populateQuickModelOptions(refs.model, cachedModelsList, opts.whisper_model);
+  }
+  if (refs.lang && opts.language) {
+    refs.lang.value = opts.language;
+  }
+  if (refs.engine && opts.translation_engine) {
+    syncQuickEngineOptions(refs.engine, opts.translation_engine);
+  }
   updateQuickBarBadge(mode);
 }
 
@@ -205,17 +252,28 @@ function getQuickRunOptions(mode) {
   const defaults = getSettingsDefaults();
   const selectedModelOpt = refs.model?.selectedOptions?.[0];
   const modelVal = selectedModelOpt && !selectedModelOpt.disabled ? refs.model.value : defaults.whisper_model;
+  const selectedEngineOpt = refs.engine?.selectedOptions?.[0];
+  const engineVal = (selectedEngineOpt && !selectedEngineOpt.disabled)
+    ? refs.engine.value
+    : 'google_gtx';
   return {
     whisper_model: modelVal || defaults.whisper_model,
     language: refs.lang?.value || defaults.language,
-    translation_engine: refs.engine?.value || defaults.translation_engine
+    translation_engine: engineVal || 'google_gtx'
   };
 }
 
 function getActiveQuickEngine() {
   const refs = getQuickBarRefs(currentWorkspaceTab === 'batch' ? 'batch' : 'single');
+  const selectedEngineOpt = refs.engine?.selectedOptions?.[0];
+  if (selectedEngineOpt && !selectedEngineOpt.disabled && refs.engine.value) {
+    return refs.engine.value;
+  }
   const defaults = getSettingsDefaults();
-  return refs.engine?.value || defaults.translation_engine || 'google_gtx';
+  if (defaults.translation_engine === 'openai' && !cachedHasOpenAiKey) {
+    return 'google_gtx';
+  }
+  return defaults.translation_engine || 'google_gtx';
 }
 
 // --- Helpers ---
@@ -350,12 +408,13 @@ async function handleRetranslateSingleCue(index) {
   if (getIsRawMode()) cues = parseSRT(srtTextarea.value);
   if (index < 0 || index >= cues.length) return;
 
+  const reqTaskId = currentTaskId;
   const scrollTop = cueCardsContainer.scrollTop;
   const activeEngine = getActiveQuickEngine();
   appendLog(`Đang dịch lại câu #${index + 1} (${activeEngine})...`, 'system');
 
   try {
-    const res = await fetch(`/api/tasks/${encodeURIComponent(currentTaskId)}/retranslate`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(reqTaskId)}/retranslate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -374,6 +433,7 @@ async function handleRetranslateSingleCue(index) {
       throw new Error(detail);
     }
     const data = await res.json();
+    if (currentTaskId !== reqTaskId) return;
     const newSrt = data.srt_content || '';
     srtTextarea.value = newSrt;
     cues = parseSRT(newSrt);
@@ -382,8 +442,13 @@ async function handleRetranslateSingleCue(index) {
     const updatedCard = cueCardsContainer.querySelector(`.cue-card[data-index="${index}"]`);
     updatedCard?.querySelector('.cue-text')?.focus({ preventScroll: true });
     syncLiveOverlay();
-    appendLog(data.message || `Đã dịch lại câu #${index + 1}.`, 'success');
-    showToast(data.message || `Đã dịch lại câu #${index + 1}!`, 'success');
+    if (data.fallback_used) {
+      appendLog('Chưa cấu hình OpenAI API key hợp lệ — đã tự động dịch bằng Google + MyMemory.', 'warn');
+      showToast('Chưa có OpenAI API key — đã dịch bằng Google + MyMemory.', 'warning');
+    } else {
+      appendLog(data.message || `Đã dịch lại câu #${index + 1}.`, 'success');
+      showToast(data.message || `Đã dịch lại câu #${index + 1}!`, 'success');
+    }
   } catch (err) {
     appendLog(`Lỗi dịch lại câu #${index + 1}: ${err.message}`, 'error');
     showErrorModal({
@@ -401,6 +466,7 @@ btnRetranslateAll?.addEventListener('click', async () => {
   if (btnRetranslateAll.disabled) return;
   if (getIsRawMode()) cues = parseSRT(srtTextarea.value);
 
+  const reqTaskId = currentTaskId;
   const activeEngine = getActiveQuickEngine();
   const engineLabel = activeEngine === 'openai' ? 'OpenAI GPT-4o mini' : 'Google + MyMemory';
   const confirmed = await showConfirmModal({
@@ -416,10 +482,10 @@ btnRetranslateAll?.addEventListener('click', async () => {
   const originalLabel = labelSpan ? labelSpan.textContent : 'Dịch lại toàn bộ';
   btnRetranslateAll.disabled = true;
   if (labelSpan) labelSpan.textContent = 'Đang dịch lại...';
-  appendLog(`Đang dịch lại toàn bộ phụ đề cho ${currentTaskId} bằng ${engineLabel}...`, 'system');
+  appendLog(`Đang dịch lại toàn bộ phụ đề cho ${reqTaskId} bằng ${engineLabel}...`, 'system');
 
   try {
-    const res = await fetch(`/api/tasks/${encodeURIComponent(currentTaskId)}/retranslate`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(reqTaskId)}/retranslate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -436,14 +502,20 @@ btnRetranslateAll?.addEventListener('click', async () => {
       throw new Error(detail);
     }
     const data = await res.json();
+    if (currentTaskId !== reqTaskId) return;
     const newSrt = data.srt_content || '';
     originalAiSrt = newSrt;
     srtTextarea.value = newSrt;
     cues = parseSRT(newSrt);
     renderCueCards();
     syncLiveOverlay();
-    appendLog(data.message || 'Đã dịch lại toàn bộ phụ đề thành công.', 'success');
-    showToast(data.message || `Đã dịch lại ${data.total_cues ?? cues.length} câu phụ đề!`, 'success');
+    if (data.fallback_used) {
+      appendLog('Chưa cấu hình OpenAI API key hợp lệ — đã tự động dịch lại bằng Google + MyMemory.', 'warn');
+      showToast('Chưa có OpenAI API key — đã dịch lại bằng Google + MyMemory.', 'warning');
+    } else {
+      appendLog(data.message || 'Đã dịch lại toàn bộ phụ đề thành công.', 'success');
+      showToast(data.message || `Đã dịch lại ${data.total_cues ?? cues.length} câu phụ đề!`, 'success');
+    }
   } catch (err) {
     appendLog(`Lỗi dịch lại toàn bộ: ${err.message}`, 'error');
     showErrorModal({
@@ -615,15 +687,24 @@ batchFileInput?.addEventListener('change', (e) => {
 
 window.addEventListener('settings:loaded', (e) => {
   const loadedSettings = e.detail?.settings;
+  const loadedDiag = e.detail?.diagnostics;
   if (!loadedSettings) return;
   cachedSettingsSnapshot = loadedSettings;
+  if (typeof loadedDiag?.has_openai_key === 'boolean') {
+    cachedHasOpenAiKey = loadedDiag.has_openai_key;
+  } else {
+    cachedHasOpenAiKey = String(loadedSettings?.translation?.api_key || '').trim().startsWith('sk-');
+  }
   if (!quickRunInitialized) {
     quickRunInitialized = true;
     syncQuickBarToDefaults('single');
     syncQuickBarToDefaults('batch');
   } else {
-    updateQuickBarBadge('single');
-    updateQuickBarBadge('batch');
+    ['single', 'batch'].forEach(mode => {
+      const refs = getQuickBarRefs(mode);
+      syncQuickEngineOptions(refs.engine, refs.engine?.value);
+      updateQuickBarBadge(mode);
+    });
   }
 });
 
@@ -636,6 +717,9 @@ const { getSettings, loadSettings, loadModelsList } = initSettings({
   onSettingsUpdated: (newSettings) => {
     appendLog('Cấu hình hệ thống đã được cập nhật thành công.', 'success');
     cachedSettingsSnapshot = newSettings || cachedSettingsSnapshot;
+    if (String(newSettings?.translation?.api_key || '').trim().startsWith('sk-')) {
+      cachedHasOpenAiKey = true;
+    }
     syncQuickBarToDefaults('single');
     syncQuickBarToDefaults('batch');
     if (newSettings?.subtitle_preset) {
@@ -750,8 +834,10 @@ dropzone.addEventListener('drop', (e) => {
   dropzone.classList.remove('is-dragover');
   if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
     if (e.dataTransfer.files.length > 1) {
+      const singleOpts = getQuickRunOptions('single');
+      applyQuickRunOptionsToMode('batch', singleOpts);
       switchWorkspace('batch');
-      uploadBatchFiles(Array.from(e.dataTransfer.files), getQuickRunOptions('batch'));
+      uploadBatchFiles(Array.from(e.dataTransfer.files), singleOpts);
     } else {
       handleFileSelect(e.dataTransfer.files[0]);
     }
@@ -760,8 +846,10 @@ dropzone.addEventListener('drop', (e) => {
 videoFileInput.addEventListener('change', (e) => {
   if (e.target.files && e.target.files.length > 0) {
     if (e.target.files.length > 1) {
+      const singleOpts = getQuickRunOptions('single');
+      applyQuickRunOptionsToMode('batch', singleOpts);
       switchWorkspace('batch');
-      uploadBatchFiles(Array.from(e.target.files), getQuickRunOptions('batch'));
+      uploadBatchFiles(Array.from(e.target.files), singleOpts);
     } else {
       handleFileSelect(e.target.files[0]);
     }
