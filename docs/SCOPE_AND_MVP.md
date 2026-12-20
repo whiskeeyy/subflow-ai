@@ -83,7 +83,11 @@ Các thành phần sau đã được xác định **nằm ngoài phạm vi MVP**
   - Đã hoàn tất: phục vụ `/outputs/{task_id}/{file_path:path}` động qua `FileResponse` (hỗ trợ HTTP Range, phản ánh ngay khi đổi `output_dir`), gia cố `Path.is_relative_to()` trên `/api/open-folder` và `/outputs`, ràng buộc `task_id` cho `RESUME_WITH_SCRIPT` trên `/ws/process` (frontend tự fallback `POST /api/re-render` khi mở từ History), và ưu tiên `settings.translation.api_key` hơn `.env`.
   - Đã hoàn tất: chạy FFmpeg với `cwd=task_dir` + tên phụ đề tương đối đã escape trong `merge_task.py`, bổ sung `ffprobe` kiểm tra codec âm thanh (giữ `-c:a copy` cho codec tương thích MP4 và tự động transcode sang `aac` 192k với `opus`/`pcm_s16le` từ `.mkv`/`.mov`).
   - Đã hoàn tất: bổ sung bộ kiểm thử tự động `pytest` gồm 29 tests cô lập (`tests/test_storage_and_batch.py` và `tests/test_api_and_tasks.py`).
-- **Giai đoạn `v2.2` — Mở rộng Tính năng**:
+- **Giai đoạn `v2.2` — Cải thiện Chất lượng MVP & Trải nghiệm Điều khiển**:
+  - Nâng cấp chất lượng dịch **1 Free Engine** (giữ 100% timing): gom ngữ cảnh câu bị Whisper cắt mảnh trước khi dịch rồi tách ngược đúng timestamp gốc, hậu xử lý tiếng Việt tự nhiên & Glossary cơ bản, nút dịch lại câu/toàn bộ và cảnh báo câu còn CJK / tốc độ đọc cao trong Studio.
+  - Bổ sung nút **Hủy** (Single + Batch, nhận diện dự án kẹt `processing` là *"Bị gián đoạn"*) và nút **Xóa** (`DELETE /api/history/{task_id}?delete_files=true|false`) trong **History Drawer**.
+  - Bổ sung **Quick Run Bar** tại khu vực thả video raw (Single & Batch) cho phép chọn mô hình Whisper, ngôn ngữ nguồn, công cụ dịch theo cơ chế **per-run override** mà không ghi đè cấu hình sâu trong `settings.json`.
+- **Giai đoạn `v3.0` — Mở rộng Đa ngôn ngữ & Đa Engine AI**:
   - Hỗ trợ đầy đủ đa ngôn ngữ nguồn (`en`, `ja`, `ko`) kèm nhận diện ký tự không phụ thuộc riêng CJK.
-  - Tích hợp chính thức **Google Gemini AI** và **DeepL API** vào `translate_task.py` (kèm progress & cancel token).
-  - Hỗ trợ tùy chọn tự dọn video nguồn và dọn dự án cũ trong History Drawer.
+  - Tích hợp đa nhà cung cấp AI (**Google Gemini AI**, **DeepL API**, **OpenAI-Compatible / Local LLM Ollama**).
+  - Tùy chọn tự dọn video nguồn sau render và thu hẹp `CORSMiddleware` về loopback `127.0.0.1` / `localhost` ở chế độ Desktop.

@@ -12,7 +12,8 @@ Tài liệu tổng hợp trạng thái thực tế của toàn bộ các giai đ
 | **Giai đoạn 2** | Nâng cấp Giao diện Offline Studio (5 chặng) | ✅ Hoàn tất | **100%** |
 | **Giai đoạn 3** | Hardening Backend `v2.1.1` & Bộ kiểm thử `pytest` | ✅ Hoàn tất | **100%** |
 | **Giai đoạn 4** | Đóng gói & Phát hành `v2.1.1` (PyInstaller / Inno Setup) | ✅ Hoàn tất | **100%** |
-| **Giai đoạn 5** | Lộ trình `v2.2` — Mở rộng Tính năng | ⬜ Dự kiến | **0%** |
+| **Giai đoạn 5** | `v2.2` — Cải thiện Dịch Free Engine, Quick Run Bar & Quản lý History | ⬜ Kế tiếp | **0%** |
+| **Giai đoạn 6** | `v3.0` — Mở rộng Đa ngôn ngữ & Đa Engine AI | ⬜ Dự kiến | **0%** |
 
 ### Chỉ số chất lượng hiện tại
 - **Automated Test Suite (`pytest tests/ -v`)**: `29/29 passed` (cô lập hoàn toàn `APPDATA` & `output_dir`).
@@ -70,11 +71,24 @@ Tài liệu tổng hợp trạng thái thực tế của toàn bộ các giai đ
 
 ---
 
-### Giai đoạn 5 — Lộ trình `v2.2` Mở rộng Tính năng (`⬜ Dự kiến`)
+### Giai đoạn 5 — `v2.2` Cải thiện Dịch Free Engine, Quick Run Bar & Quản lý History (`⬜ Kế tiếp`)
+- [ ] **5.1 — Nâng cấp chất lượng dịch 1 Free Engine cho MVP (giữ 100% timing)**:
+  - Nghiên cứu & triển khai gom ngữ cảnh câu bị Whisper cắt mảnh trước khi dịch (sentence grouping theo dấu câu & khe hở thời gian) rồi tách ngược đúng timestamp gốc.
+  - Hậu xử lý tiếng Việt tự nhiên & hỗ trợ Glossary cơ bản.
+  - Bổ sung nút dịch lại câu/toàn bộ và cảnh báo câu còn CJK / tốc độ đọc cao trong Studio.
+- [ ] **5.2 — Thư viện Dự án (History Drawer — Hủy & Xóa)**:
+  - Thêm nút **Hủy** cho dự án đang chạy (Single + Batch) và phát hiện dự án kẹt `processing` (*"Bị gián đoạn"*).
+  - Thêm nút **Xóa** dự án (`DELETE /api/history/{task_id}?delete_files=true|false` bảo vệ bằng `Path.is_relative_to()`, hộp thoại chọn chỉ xóa lịch sử hoặc xóa cả thư mục ổ cứng).
+- [ ] **5.3 — Thanh tùy chọn nhanh (Quick Run Bar) tại khu vực thả video raw**:
+  - Cho phép chọn nhanh mô hình Whisper, ngôn ngữ nguồn, công cụ dịch ngay tại Dropzone (Single & Batch).
+  - Áp dụng **per-run override** chỉ cho lần chạy đó; giữ nguyên cấu hình sâu mặc định trong Cài đặt (`settings.json`).
+
+---
+
+### Giai đoạn 6 — `v3.0` Mở rộng Nâng cao (`⬜ Dự kiến`)
 - [ ] Hỗ trợ đầy đủ đa ngôn ngữ nguồn (`en`, `ja`, `ko`) với lớp hậu kiểm dịch thuật không phụ thuộc riêng CJK.
-- [ ] Tích hợp chính thức **Google Gemini AI** và **DeepL API** vào `translate_task.py` (kèm báo tiến độ và `cancel_check`).
-- [ ] Tùy chọn tự dọn video nguồn sau render và công cụ xóa/dọn dự án cũ ngay trong History Drawer.
-- [ ] Thu hẹp `CORSMiddleware` về danh sách loopback `127.0.0.1` / `localhost` ở chế độ Desktop.
+- [ ] Tích hợp đa nhà cung cấp AI (**Google Gemini AI**, **DeepL API**, **OpenAI-Compatible / Local LLM Ollama**).
+- [ ] Tùy chọn tự dọn video nguồn sau render và thu hẹp `CORSMiddleware` về danh sách loopback `127.0.0.1` / `localhost` ở chế độ Desktop.
 
 ---
 
