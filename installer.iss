@@ -49,7 +49,6 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Khởi chạy SubFlow AI ngay bây giờ"; Flags: nowait postinstall skipifsilent
 
-[UninstallDelete]
-; Clean up any temporary files or cache generated during runtime inside app folder
-Type: filesandordirs; Name: "{app}\*"
-; NOTE: User settings and downloaded AI models in %APPDATA%\SubFlowAI are preserved across reinstalls/uninstalls.
+; NOTE: User settings and downloaded AI models (%APPDATA%\SubFlowAI) as well as
+; exported videos (%USERPROFILE%\Videos\SubFlowAI) are preserved across reinstalls/uninstalls.
+; Inno Setup automatically removes only the application files it installed without deleting user data.

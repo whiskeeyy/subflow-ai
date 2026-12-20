@@ -7,25 +7,33 @@ import json
 import datetime
 from pathlib import Path
 
-from backend.config import OUTPUTS_DIR
+from backend.settings_manager import settings_manager
 
-HISTORY_FILE = OUTPUTS_DIR / "history.json"
+
+def _get_outputs_dir() -> Path:
+    return settings_manager.get_output_dir()
+
+
+def _get_history_file() -> Path:
+    return _get_outputs_dir() / "history.json"
 
 
 def load_history() -> list:
+    outputs_dir = _get_outputs_dir()
+    history_file = _get_history_file()
     items = []
-    if HISTORY_FILE.exists():
+    if history_file.exists():
         try:
-            items = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            items = json.loads(history_file.read_text(encoding="utf-8"))
         except Exception:
             items = []
 
-    # Auto-discover task folders in OUTPUTS_DIR that might not be recorded
+    # Auto-discover task folders in outputs_dir that might not be recorded
     known_ids = {h.get("task_id") for h in items}
     modified = False
 
-    if OUTPUTS_DIR.exists():
-        for task_path in OUTPUTS_DIR.glob("task_*"):
+    if outputs_dir.exists():
+        for task_path in outputs_dir.glob("task_*"):
             if task_path.is_dir() and task_path.name not in known_ids:
                 has_final = (task_path / "final_video.mp4").exists()
                 has_video = (task_path / "video_goc.mp4").exists()
@@ -54,8 +62,9 @@ def load_history() -> list:
 
 
 def save_history(items: list) -> None:
-    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    HISTORY_FILE.write_text(
+    outputs_dir = _get_outputs_dir()
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+    _get_history_file().write_text(
         json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 

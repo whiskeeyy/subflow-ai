@@ -64,9 +64,25 @@ class BatchManager:
 
     def update_task_srt(self, task_id: str, srt_content: str) -> bool:
         """Saves edited SRT content for a task in the queue."""
-        task_dir = OUTPUTS_DIR / task_id
-        srt_file = task_dir / "sub_viet.srt"
+        if not task_id or not isinstance(task_id, str):
+            logger.warning("Rejected empty or invalid task_id when saving SRT.")
+            return False
+
+        outputs_dir = settings_manager.get_output_dir()
+        outputs_root = outputs_dir.resolve()
         try:
+            task_dir = (outputs_root / task_id).resolve()
+        except Exception as e:
+            logger.error(f"Invalid task_id path '{task_id}': {e}")
+            return False
+
+        if not task_dir.is_relative_to(outputs_root) or task_dir == outputs_root:
+            logger.warning(f"Rejected unsafe task_id path traversal attempt: {task_id}")
+            return False
+
+        try:
+            task_dir.mkdir(parents=True, exist_ok=True)
+            srt_file = task_dir / "sub_viet.srt"
             srt_file.write_text(srt_content, encoding="utf-8")
             return True
         except Exception as e:

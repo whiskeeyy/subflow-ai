@@ -12,7 +12,17 @@ logger = logging.getLogger("settings_manager")
 # Base project paths
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BACKEND_DIR.parent
-DEFAULT_OUTPUTS_DIR = str(PROJECT_ROOT / "outputs")
+
+
+def _resolve_default_outputs_dir() -> str:
+    """Resolves the default outputs directory outside the application install directory."""
+    if sys.platform == "win32":
+        user_profile = os.environ.get("USERPROFILE") or str(Path.home())
+        return str(Path(user_profile) / "Videos" / "SubFlowAI")
+    return str(Path.home() / "Videos" / "SubFlowAI")
+
+
+DEFAULT_OUTPUTS_DIR = _resolve_default_outputs_dir()
 
 # Default Settings Schema
 DEFAULT_SETTINGS: Dict[str, Any] = {
@@ -362,8 +372,19 @@ class SettingsManager:
         """Returns verified Path for output_dir from settings."""
         out = self.get_settings().get("storage", {}).get("output_dir", DEFAULT_OUTPUTS_DIR)
         p = Path(out).resolve()
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+            return p
+        except OSError as exc:
+            logger.warning(f"Could not initialize output_dir '{p}': {exc}. Falling back to app data outputs folder.")
+            for fallback in (self.file_path.parent / "outputs", PROJECT_ROOT / "outputs"):
+                try:
+                    fb = fallback.resolve()
+                    fb.mkdir(parents=True, exist_ok=True)
+                    return fb
+                except OSError:
+                    continue
+            raise
 
     def get_models_dir(self) -> Path:
         """Returns verified Path for offline models directory."""
