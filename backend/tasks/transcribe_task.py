@@ -40,9 +40,13 @@ def _resolve_model_source(model_name: str) -> str:
     )
 
 
-def get_whisper_model(force_cpu: bool = False) -> WhisperModel:
+def get_whisper_model(
+    force_cpu: bool = False,
+    model_name_override: Optional[str] = None,
+) -> WhisperModel:
     """
-    Dynamically loads and caches the WhisperModel instance based on current settings.
+    Dynamically loads and caches the WhisperModel instance based on current settings
+    or an optional per-run model_name_override (without mutating settings.json).
     Checks local offline model directory first. Raises ModelNotFoundError if not downloaded.
     Reloads only if model size, device, or compute_type has changed.
     Supports force_cpu=True for automatic runtime fallback.
@@ -50,7 +54,8 @@ def get_whisper_model(force_cpu: bool = False) -> WhisperModel:
     global _cached_model, _cached_model_key
 
     settings = settings_manager.get_settings()
-    model_name = settings.get("ai", {}).get("whisper_model", "base")
+    override_clean = (model_name_override or "").strip()
+    model_name = override_clean or settings.get("ai", {}).get("whisper_model", "base")
     device = "cpu" if force_cpu else settings_manager.get_resolved_device()
     compute_type = "float16" if device == "cuda" else "int8"
 
@@ -99,21 +104,24 @@ def transcribe_audio(
     api_key: Optional[str] = None,
     output_srt_path: Optional[str] = None,
     progress_callback: Optional[Callable[[float, float, str], None]] = None,
-    cancel_check: Optional[Callable[[], bool]] = None
+    cancel_check: Optional[Callable[[], bool]] = None,
+    model_name: Optional[str] = None,
+    language: Optional[str] = None,
 ) -> Tuple[str, float]:
     """
     Transcribes audio locally using faster-whisper and returns a tuple (srt_content, duration_seconds).
     Emits granular real-time progress callbacks and supports instantaneous cancellation.
-    Language is loaded dynamically from settings (defaults to 'zh').
+    Supports per-run model_name and language overrides without mutating settings.json.
     Automatically falls back to CPU (int8) if CUDA runtime error (e.g. missing cuBLAS DLL or OOM) occurs.
     """
     path = Path(audio_path)
     if not path.exists():
         raise FileNotFoundError(f"Tệp âm thanh không tồn tại: {audio_path}")
 
-    model = get_whisper_model()
+    model = get_whisper_model(model_name_override=model_name)
     settings = settings_manager.get_settings()
-    lang = settings.get("ai", {}).get("language", "zh")
+    override_lang = (language or "").strip()
+    lang = override_lang or settings.get("ai", {}).get("language", "zh")
     whisper_lang = None if not lang or lang == "auto" else lang
 
     def _execute_transcribe(active_model: WhisperModel) -> Tuple[list, float]:
@@ -150,7 +158,7 @@ def transcribe_audio(
         err_msg = str(e).lower()
         if ("cublas" in err_msg or "cuda" in err_msg or "cudnn" in err_msg) and _cached_model_key and _cached_model_key[1] == "cuda":
             logger.warning(f"Lỗi khi thực thi Whisper trên CUDA ({e}). Tự động chuyển đổi sang CPU (int8) để tiếp tục...")
-            model = get_whisper_model(force_cpu=True)
+            model = get_whisper_model(force_cpu=True, model_name_override=model_name)
             srt_entries, total_duration = _execute_transcribe(model)
         else:
             raise e

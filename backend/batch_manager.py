@@ -9,9 +9,14 @@ from pathlib import Path
 from typing import Dict, Any, Optional, List
 
 from backend.settings_manager import settings_manager
-from backend.workflows.video_pipeline import VideoRepurposePipeline
+from backend.workflows.video_pipeline import VideoRepurposePipeline, normalize_run_options
 from backend.tasks.merge_task import burn_subtitles_to_video
-from backend.history_store import mark_task_done, create_task_entry
+from backend.history_store import (
+    mark_task_done,
+    mark_task_cancelled,
+    mark_task_error,
+    create_task_entry,
+)
 
 logger = logging.getLogger("batch_manager")
 
@@ -24,6 +29,9 @@ class BatchManager:
         self._tasks: Dict[str, Dict[str, Any]] = {}
         self._worker_task: Optional[asyncio.Task] = None
         self._render_lock = asyncio.Lock()
+        self._active_pipelines: Dict[str, VideoRepurposePipeline] = {}
+        self._cancelled_tasks: set = set()
+        self._active_render_procs: Dict[str, Any] = {}
 
     @classmethod
     def get_instance(cls) -> "BatchManager":
@@ -37,8 +45,15 @@ class BatchManager:
             self._worker_task = asyncio.create_task(self._process_queue())
             logger.info("Batch background worker started.")
 
-    async def add_task(self, task_id: str, filename: str) -> Dict[str, Any]:
+    async def add_task(
+        self,
+        task_id: str,
+        filename: str,
+        run_options: Optional[dict] = None,
+    ) -> Dict[str, Any]:
         """Registers a new task and pushes it into the background queue."""
+        normalized_opts = normalize_run_options(run_options)
+        self._cancelled_tasks.discard(task_id)
         task_info = {
             "task_id": task_id,
             "filename": filename,
@@ -48,6 +63,7 @@ class BatchManager:
             "video_url": f"/outputs/{task_id}/video_goc.mp4",
             "srt_url": f"/outputs/{task_id}/sub_viet.srt",
             "final_video_url": f"/outputs/{task_id}/final_video.mp4",
+            "run_options": normalized_opts,
             "error": None
         }
         self._tasks[task_id] = task_info
@@ -61,6 +77,54 @@ class BatchManager:
 
     def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
         return self._tasks.get(task_id)
+
+    def get_active_task_ids(self) -> set:
+        """Returns task_ids currently active (pending, processing, or rendering)."""
+        return {
+            tid
+            for tid, t in self._tasks.items()
+            if t.get("status") in ("pending", "processing", "processing_phase1", "rendering")
+        }
+
+    def cancel_task(self, task_id: str) -> bool:
+        """Cancels a pending, processing, waiting_review, or rendering batch task."""
+        task = self._tasks.get(task_id)
+        if not task:
+            return False
+        if task.get("status") in ("done", "cancelled", "error"):
+            return False
+
+        self._cancelled_tasks.add(task_id)
+        task["status"] = "cancelled"
+        task["message"] = "Đã hủy tác vụ theo yêu cầu."
+
+        pipeline = self._active_pipelines.get(task_id)
+        if pipeline is not None:
+            try:
+                pipeline.cancel()
+            except Exception as e:
+                logger.warning(f"Error cancelling pipeline for {task_id}: {e}")
+
+        proc = self._active_render_procs.get(task_id)
+        if proc is not None:
+            try:
+                proc.kill()
+            except Exception as e:
+                logger.warning(f"Error killing render subprocess for {task_id}: {e}")
+
+        try:
+            mark_task_cancelled(task_id)
+        except Exception as e:
+            logger.warning(f"History: Không thể cập nhật trạng thái cancelled cho {task_id}: {e}")
+
+        return True
+
+    def remove_task(self, task_id: str) -> None:
+        """Removes all tracking state for a task from BatchManager."""
+        self._tasks.pop(task_id, None)
+        self._active_pipelines.pop(task_id, None)
+        self._active_render_procs.pop(task_id, None)
+        self._cancelled_tasks.discard(task_id)
 
     def update_task_srt(self, task_id: str, srt_content: str) -> bool:
         """Saves edited SRT content for a task in the queue."""
@@ -100,11 +164,19 @@ class BatchManager:
                     self._queue.task_done()
                     continue
 
+                if task_id in self._cancelled_tasks or task.get("status") == "cancelled":
+                    task["status"] = "cancelled"
+                    task["message"] = "Đã hủy tác vụ."
+                    self._queue.task_done()
+                    continue
+
                 task["status"] = "processing"
                 task["percent"] = 10
                 task["message"] = "Bắt đầu bóc tách & dịch thuật AI..."
 
                 async def emitter(event: dict):
+                    if task_id in self._cancelled_tasks or task.get("status") == "cancelled":
+                        return
                     status = event.get("status")
                     if status == "PROGRESS":
                         task["percent"] = event.get("percent", task["percent"])
@@ -113,21 +185,39 @@ class BatchManager:
                         task["status"] = "waiting_review"
                         task["percent"] = 75
                         task["message"] = "Đã dịch xong. Chờ duyệt kịch bản!"
+                    elif status == "CANCELLED":
+                        task["status"] = "cancelled"
+                        task["message"] = event.get("message", "Đã hủy tác vụ.")
                     elif status == "ERROR":
                         task["status"] = "error"
                         task["error"] = event.get("message", "Lỗi không xác định")
 
+                pipeline = VideoRepurposePipeline(
+                    task_id=task_id,
+                    emitter=emitter,
+                    run_options=task.get("run_options"),
+                )
+                self._active_pipelines[task_id] = pipeline
                 try:
-                    pipeline = VideoRepurposePipeline(task_id=task_id, emitter=emitter)
                     await pipeline.run_phase_1()
-                    task["status"] = "waiting_review"
-                    task["percent"] = 75
-                    task["message"] = "Đã dịch xong. Chờ duyệt kịch bản!"
+                    if task_id in self._cancelled_tasks or pipeline._cancelled:
+                        task["status"] = "cancelled"
+                        task["message"] = "Đã hủy tác vụ."
+                    else:
+                        task["status"] = "waiting_review"
+                        task["percent"] = 75
+                        task["message"] = "Đã dịch xong. Chờ duyệt kịch bản!"
                 except Exception as exc:
-                    logger.error(f"Batch task {task_id} failed during transcription/translation: {exc}", exc_info=True)
-                    task["status"] = "error"
-                    task["error"] = str(exc)
-                    task["message"] = f"Lỗi: {str(exc)}"
+                    if task_id in self._cancelled_tasks or pipeline._cancelled:
+                        task["status"] = "cancelled"
+                        task["message"] = "Đã hủy tác vụ."
+                    else:
+                        logger.error(f"Batch task {task_id} failed during transcription/translation: {exc}", exc_info=True)
+                        task["status"] = "error"
+                        task["error"] = str(exc)
+                        task["message"] = f"Lỗi: {str(exc)}"
+                finally:
+                    self._active_pipelines.pop(task_id, None)
 
                 self._queue.task_done()
 
@@ -194,6 +284,15 @@ class BatchManager:
         margin_v = int(style.get("margin_v", 90))
         play_res_y = int(style.get("play_res_y", 1080))
 
+        if task_id in self._cancelled_tasks or task.get("status") == "cancelled":
+            task["status"] = "cancelled"
+            task["message"] = "Đã hủy tác vụ."
+            try:
+                mark_task_cancelled(task_id)
+            except Exception:
+                pass
+            return task
+
         task["status"] = "rendering"
         task["percent"] = 85
         task["message"] = "Đang nhúng phụ đề bằng FFmpeg..."
@@ -208,19 +307,45 @@ class BatchManager:
                 font_size=font_size,
                 margin_v=margin_v,
                 play_res_y=play_res_y,
-                use_gpu=True
+                use_gpu=True,
+                cancel_check=lambda: task_id in self._cancelled_tasks,
+                on_process_started=lambda proc: self._active_render_procs.__setitem__(task_id, proc),
             )
+            if task_id in self._cancelled_tasks:
+                task["status"] = "cancelled"
+                task["message"] = "Đã hủy tác vụ."
+                try:
+                    mark_task_cancelled(task_id)
+                except Exception:
+                    pass
+                return task
+
             task["status"] = "done"
             task["percent"] = 100
             task["message"] = "Nhúng phụ đề hoàn tất!"
             mark_task_done(task_id)
             return task
         except Exception as exc:
+            if task_id in self._cancelled_tasks:
+                task["status"] = "cancelled"
+                task["message"] = "Đã hủy tác vụ."
+                try:
+                    mark_task_cancelled(task_id)
+                except Exception:
+                    pass
+                return task
+
             logger.error(f"Error rendering task {task_id}: {exc}", exc_info=True)
             task["status"] = "error"
             task["error"] = str(exc)
             task["message"] = f"Lỗi render: {str(exc)}"
+            try:
+                mark_task_error(task_id)
+            except Exception:
+                pass
             raise
+        finally:
+            self._active_render_procs.pop(task_id, None)
 
     async def render_all_reviewed(self, sub_style: Optional[dict] = None) -> List[Dict[str, Any]]:
         """Renders all tasks currently in 'waiting_review' state."""

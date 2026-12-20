@@ -9,7 +9,7 @@ import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query, UploadFile, File
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -20,8 +20,9 @@ from backend.config import (
     OPENAI_API_KEY,
 )
 from backend.settings_manager import settings_manager, diagnose_system
-from backend.workflows.video_pipeline import VideoRepurposePipeline
+from backend.workflows.video_pipeline import VideoRepurposePipeline, normalize_run_options
 from backend.tasks.merge_task import burn_subtitles_to_video
+from backend.tasks import translate_task
 from backend.batch_manager import batch_manager
 from backend.model_downloader import model_downloader
 
@@ -39,13 +40,47 @@ app.add_middleware(
 )
 
 
-from backend.history_store import load_history, upsert_history, create_task_entry, mark_task_done
+from backend.history_store import (
+    load_history,
+    upsert_history,
+    create_task_entry,
+    mark_task_done,
+    mark_task_cancelled,
+    delete_history_entry,
+    reconcile_history_statuses,
+)
+
+active_pipelines: Dict[str, VideoRepurposePipeline] = {}
+
+
+def _is_safe_task_id(task_id: str) -> bool:
+    """Validates task_id against empty/path-traversal and verifies outputs_dir containment."""
+    if not task_id or not isinstance(task_id, str):
+        return False
+    cleaned = task_id.strip()
+    if (
+        not cleaned
+        or cleaned != task_id
+        or "/" in cleaned
+        or "\\" in cleaned
+        or cleaned in (".", "..")
+        or ".." in cleaned
+    ):
+        return False
+    outputs_root = settings_manager.get_output_dir().resolve()
+    try:
+        task_dir = (outputs_root / cleaned).resolve()
+    except Exception:
+        return False
+    return task_dir.is_relative_to(outputs_root) and task_dir != outputs_root
 
 
 @app.get("/api/history")
 async def get_history():
-    """Returns list of processed projects for the history drawer."""
-    items = load_history()
+    """Returns list of processed projects for the history drawer with live status reconciliation."""
+    raw_items = load_history()
+    active_task_ids = set(active_pipelines.keys()) | batch_manager.get_active_task_ids()
+    items = reconcile_history_statuses(raw_items, active_task_ids)
     now = datetime.date.today()
 
     def friendly_date(iso_str: str) -> str:
@@ -64,6 +99,43 @@ async def get_history():
         item["date"] = friendly_date(item.get("created_date", ""))
 
     return items
+
+
+@app.delete("/api/history/{task_id}")
+async def delete_history_endpoint(
+    task_id: str,
+    delete_files: bool = Query(False),
+):
+    """
+    Removes a project from history.json and optionally deletes its task folder on disk.
+    Cancels any running Single or Batch pipeline for this task_id first.
+    """
+    if not _is_safe_task_id(task_id):
+        raise HTTPException(status_code=400, detail="task_id không hợp lệ.")
+
+    if task_id in active_pipelines:
+        try:
+            active_pipelines[task_id].cancel()
+        except Exception as e:
+            logger.warning(f"Error cancelling active single pipeline {task_id} before delete: {e}")
+
+    batch_manager.cancel_task(task_id)
+    batch_manager.remove_task(task_id)
+
+    try:
+        res = delete_history_entry(task_id, delete_files=delete_files)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return {
+        "status": "deleted",
+        "task_id": task_id,
+        "delete_files": delete_files,
+        "deleted_files": res["deleted_files"],
+        "message": res["message"],
+    }
 
 
 @app.post("/api/upload")
@@ -112,13 +184,28 @@ async def upload_video(file: UploadFile = File(...)):
 # Batch Processing Endpoints
 # ---------------------------------------------------------------------------
 @app.post("/api/batch/upload")
-async def upload_batch_videos(files: List[UploadFile] = File(...)):
+async def upload_batch_videos(
+    files: List[UploadFile] = File(...),
+    run_options: Optional[str] = Form(default=None),
+):
     """
     Receives multiple uploaded videos, creates a task directory for each,
     and automatically registers & enqueues them in the background task queue.
+    Accepts optional JSON string `run_options` for per-run overrides without mutating settings.json.
     """
     if not files:
         raise HTTPException(status_code=400, detail="Không có tệp nào được tải lên.")
+
+    parsed_opts: dict = {}
+    if run_options is not None and run_options.strip() != "":
+        try:
+            raw_opts = json.loads(run_options)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"run_options JSON không hợp lệ: {exc}")
+        try:
+            parsed_opts = normalize_run_options(raw_opts)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
 
     outputs_dir = settings_manager.get_output_dir()
     results = []
@@ -136,8 +223,12 @@ async def upload_batch_videos(files: List[UploadFile] = File(...)):
             with open(video_dest, "wb") as buffer:
                 while chunk := await file.read(1024 * 1024):
                     buffer.write(chunk)
-            
-            task_info = await batch_manager.add_task(task_id=task_id, filename=file.filename)
+
+            task_info = await batch_manager.add_task(
+                task_id=task_id,
+                filename=file.filename,
+                run_options=parsed_opts,
+            )
             results.append(task_info)
             logger.info(f"Batch task enqueued: {task_id} ({file.filename})")
         except Exception as exc:
@@ -187,6 +278,135 @@ async def save_batch_task_srt(task_id: str, payload: dict):
     if not ok:
         raise HTTPException(status_code=500, detail="Không thể lưu file phụ đề.")
     return {"status": "success", "message": "Đã lưu phụ đề thành công."}
+
+
+@app.post("/api/batch/task/{task_id}/cancel")
+async def cancel_batch_task_endpoint(task_id: str):
+    """Cancels a specific task in the batch queue."""
+    if not _is_safe_task_id(task_id):
+        raise HTTPException(status_code=400, detail="task_id không hợp lệ.")
+    cancelled = batch_manager.cancel_task(task_id)
+    return {
+        "status": "success",
+        "task_id": task_id,
+        "cancelled": cancelled,
+        "message": (
+            "Đã hủy tác vụ hàng loạt theo yêu cầu."
+            if cancelled
+            else "Không thể hủy tác vụ (không tồn tại hoặc đã hoàn tất/hủy)."
+        ),
+    }
+
+
+@app.post("/api/tasks/{task_id}/retranslate")
+async def retranslate_task_subtitles(task_id: str, payload: dict):
+    """
+    Re-translates subtitles for a task in either 'all' (full source SRT) or 'cues' (selected cues) mode.
+    Saves the updated SRT directly to outputs/<task_id>/sub_viet.srt.
+    """
+    if not _is_safe_task_id(task_id):
+        raise HTTPException(status_code=400, detail="task_id không hợp lệ.")
+
+    mode = (payload.get("mode") or "all").strip().lower()
+    if mode not in ("all", "cues"):
+        raise HTTPException(status_code=400, detail="mode phải là 'all' hoặc 'cues'.")
+
+    cue_indices = payload.get("cue_indices")
+    current_srt = payload.get("current_srt")
+    engine = payload.get("engine")
+    glossary = payload.get("glossary")
+
+    if engine is not None:
+        try:
+            normalized_engine = normalize_run_options({"translation_engine": engine})
+            engine = normalized_engine.get("translation_engine")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    if glossary is not None and not isinstance(glossary, dict):
+        raise HTTPException(status_code=400, detail="glossary phải là đối tượng key-value hợp lệ.")
+
+    outputs_dir = settings_manager.get_output_dir()
+    task_dir = outputs_dir / task_id
+    chinese_srt_path = task_dir / "sub_chinese.srt"
+    viet_srt_path = task_dir / "sub_viet.srt"
+    viet_raw_srt_path = task_dir / "sub_viet_raw.srt"
+
+    if mode == "all":
+        if not chinese_srt_path.exists():
+            raise HTTPException(
+                status_code=404,
+                detail="Không tìm thấy tệp phụ đề gốc sub_chinese.srt để dịch lại toàn bộ.",
+            )
+        source_srt = chinese_srt_path.read_text(encoding="utf-8")
+        if current_srt is None:
+            if viet_srt_path.exists():
+                current_srt = viet_srt_path.read_text(encoding="utf-8")
+            elif viet_raw_srt_path.exists():
+                current_srt = viet_raw_srt_path.read_text(encoding="utf-8")
+    else:
+        if (
+            not isinstance(cue_indices, list)
+            or len(cue_indices) == 0
+            or not all(not isinstance(i, bool) and isinstance(i, int) and i >= 1 for i in cue_indices)
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="cue_indices phải là danh sách số nguyên dương (>= 1) không rỗng.",
+            )
+
+        if not current_srt or not isinstance(current_srt, str) or not current_srt.strip():
+            if viet_srt_path.exists():
+                current_srt = viet_srt_path.read_text(encoding="utf-8")
+            elif viet_raw_srt_path.exists():
+                current_srt = viet_raw_srt_path.read_text(encoding="utf-8")
+            elif chinese_srt_path.exists():
+                current_srt = chinese_srt_path.read_text(encoding="utf-8")
+            else:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Không tìm thấy tệp phụ đề SRT của tác vụ để dịch lại.",
+                )
+
+        if chinese_srt_path.exists():
+            source_srt = chinese_srt_path.read_text(encoding="utf-8")
+        else:
+            source_srt = current_srt
+
+    retranslate_fn = getattr(translate_task, "retranslate_srt", None)
+    if retranslate_fn is None:
+        raise HTTPException(status_code=501, detail="Chức năng dịch lại phụ đề chưa sẵn sàng.")
+
+    try:
+        result = await asyncio.to_thread(
+            retranslate_fn,
+            source_srt=source_srt,
+            current_srt=current_srt,
+            mode=mode,
+            cue_indices=cue_indices,
+            api_key=OPENAI_API_KEY,
+            engine_override=engine,
+            glossary=glossary,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error(f"Lỗi khi dịch lại phụ đề cho {task_id}: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Lỗi khi dịch lại phụ đề: {str(exc)}")
+
+    task_dir.mkdir(parents=True, exist_ok=True)
+    viet_srt_path.write_text(result["srt_content"], encoding="utf-8")
+
+    return {
+        "status": "success",
+        "task_id": task_id,
+        "mode": mode,
+        "retranslated_indices": result["retranslated_indices"],
+        "srt_content": result["srt_content"],
+        "cjk_remaining": result["cjk_remaining"],
+        "total_cues": result["total_cues"],
+        "message": f"Đã dịch lại {len(result['retranslated_indices'])}/{result['total_cues']} câu phụ đề thành công.",
+    }
 
 
 @app.post("/api/batch/render-task")
@@ -450,27 +670,36 @@ async def re_render_subtitles(payload: dict):
     }
 
 
-active_pipelines: Dict[str, VideoRepurposePipeline] = {}
-
-
 @app.post("/api/pipeline/cancel")
 async def cancel_pipeline_endpoint(payload: dict):
     """
     Cancels an actively running single video or batch pipeline task.
     """
-    task_id = payload.get("task_id", "").strip()
+    task_id = (payload.get("task_id") or "").strip()
     if not task_id:
         raise HTTPException(status_code=400, detail="task_id không được để trống.")
 
     cancelled = False
+    source = "none"
     if task_id in active_pipelines:
         active_pipelines[task_id].cancel()
         cancelled = True
+        source = "single"
+    elif batch_manager.cancel_task(task_id):
+        cancelled = True
+        source = "batch"
+
+    if cancelled:
+        try:
+            mark_task_cancelled(task_id)
+        except Exception as e:
+            logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {e}")
 
     return {
         "status": "success",
         "task_id": task_id,
         "cancelled": cancelled,
+        "source": source,
         "message": "Đã gửi tín hiệu hủy tác vụ." if cancelled else "Không có tác vụ nào đang chạy với task_id này."
     }
 
@@ -509,7 +738,19 @@ async def websocket_process_endpoint(websocket: WebSocket):
             await websocket.close()
             return
 
-        pipeline = VideoRepurposePipeline(task_id=task_id, emitter=ws_emitter)
+        raw_run_options = init_data.get("run_options")
+        try:
+            parsed_opts = normalize_run_options(raw_run_options)
+        except ValueError as exc:
+            await ws_emitter({"status": "ERROR", "message": str(exc)})
+            await websocket.close()
+            return
+
+        pipeline = VideoRepurposePipeline(
+            task_id=task_id,
+            emitter=ws_emitter,
+            run_options=parsed_opts,
+        )
         active_pipelines[task_id] = pipeline
 
         # Run Phase 1 with concurrent cancellation listener
@@ -536,6 +777,10 @@ async def websocket_process_endpoint(websocket: WebSocket):
                 recv_task.cancel()
 
         if pipeline._cancelled:
+            try:
+                mark_task_cancelled(pipeline.task_id)
+            except Exception as hist_err:
+                logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
             await ws_emitter({"status": "CANCELLED", "message": "Đã hủy tiến trình theo yêu cầu người dùng."})
             return
 
@@ -581,11 +826,19 @@ async def websocket_process_endpoint(websocket: WebSocket):
                         recv_task.cancel()
 
                 if pipeline._cancelled:
+                    try:
+                        mark_task_cancelled(pipeline.task_id)
+                    except Exception as hist_err:
+                        logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
                     await ws_emitter({"status": "CANCELLED", "message": "Đã hủy tiến trình theo yêu cầu người dùng."})
                     break
 
             elif action == "CANCEL":
                 pipeline.cancel()
+                try:
+                    mark_task_cancelled(pipeline.task_id)
+                except Exception as hist_err:
+                    logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
                 await ws_emitter({"status": "CANCELLED", "message": "Đã hủy tiến trình theo yêu cầu người dùng."})
                 break
             else:

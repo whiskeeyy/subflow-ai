@@ -9,9 +9,58 @@ from backend.tasks.extract_task import extract_audio_from_video
 from backend.tasks.transcribe_task import transcribe_audio
 from backend.tasks.translate_task import translate_srt_to_vietnamese
 from backend.tasks.merge_task import burn_subtitles_to_video
-from backend.history_store import mark_task_done
+from backend.history_store import (
+    mark_task_done,
+    mark_task_waiting_review,
+    mark_task_cancelled,
+    mark_task_error,
+)
 
 logger = logging.getLogger("video_pipeline")
+
+VALID_WHISPER_MODELS = {"tiny", "base", "small", "medium", "large-v1", "large-v2", "large-v3"}
+VALID_LANGUAGES = {"zh", "auto"}
+VALID_TRANSLATION_ENGINES = {"google_gtx", "openai"}
+_RUN_OPTION_VALIDATORS = {
+    "whisper_model": VALID_WHISPER_MODELS,
+    "language": VALID_LANGUAGES,
+    "translation_engine": VALID_TRANSLATION_ENGINES,
+}
+
+
+def normalize_run_options(run_options: Optional[dict]) -> dict:
+    """
+    Validates and normalizes per-run override options without mutating settings.json.
+    Omitted, None, or empty-string fields are stripped so callers fall back to settings.json.
+    Raises ValueError on invalid types, unknown keys, or unsupported values.
+    """
+    if run_options is None:
+        return {}
+    if not isinstance(run_options, dict):
+        raise ValueError("run_options phải là đối tượng JSON hợp lệ.")
+
+    unknown_keys = set(run_options.keys()) - set(_RUN_OPTION_VALIDATORS.keys())
+    if unknown_keys:
+        raise ValueError(f"Tham số run_options không được hỗ trợ: {', '.join(sorted(unknown_keys))}")
+
+    normalized: dict = {}
+    for key, allowed_values in _RUN_OPTION_VALIDATORS.items():
+        if key not in run_options or run_options[key] is None:
+            continue
+        raw_val = run_options[key]
+        if not isinstance(raw_val, str):
+            raise ValueError(f"Giá trị '{key}' trong run_options phải là chuỗi ký tự.")
+        cleaned = raw_val.strip().lower()
+        if not cleaned:
+            continue
+        if cleaned not in allowed_values:
+            raise ValueError(
+                f"Giá trị '{key}' không hợp lệ: '{raw_val}'. "
+                f"Cho phép: {', '.join(sorted(allowed_values))}."
+            )
+        normalized[key] = cleaned
+
+    return normalized
 
 
 def format_time_simple(seconds: float) -> str:
@@ -45,10 +94,12 @@ class VideoRepurposePipeline:
     def __init__(
         self,
         task_id: str,
-        emitter: Optional[Callable[[dict], Awaitable[None]]] = None
+        emitter: Optional[Callable[[dict], Awaitable[None]]] = None,
+        run_options: Optional[dict] = None
     ):
         raw_id = task_id.replace("task_", "")
         self.task_id = f"task_{raw_id}"
+        self.run_options = normalize_run_options(run_options)
         self.output_dir = settings_manager.get_output_dir()
         self.task_dir = self.output_dir / self.task_id
         self.task_dir.mkdir(parents=True, exist_ok=True)
@@ -168,7 +219,9 @@ class VideoRepurposePipeline:
                 api_key=OPENAI_API_KEY,
                 output_srt_path=str(chinese_srt_path),
                 progress_callback=on_whisper_progress,
-                cancel_check=lambda: self._cancelled
+                cancel_check=lambda: self._cancelled,
+                model_name=self.run_options.get("whisper_model"),
+                language=self.run_options.get("language"),
             )
             self.chinese_srt = srt_res
             if detected_duration > 0:
@@ -223,13 +276,19 @@ class VideoRepurposePipeline:
                 api_key=OPENAI_API_KEY,
                 output_srt_path=str(viet_srt_path),
                 progress_callback=on_translate_progress,
-                cancel_check=lambda: self._cancelled
+                cancel_check=lambda: self._cancelled,
+                engine_override=self.run_options.get("translation_engine"),
             )
             # Also save default sub_viet.srt so it can be previewed/rendered immediately
             (self.task_dir / "sub_viet.srt").write_text(self.vietnamese_srt, encoding="utf-8")
 
             # PAUSE: Await Human Review & Live Interactive Preview (80%)
             self.state = PipelineState.WAITING_FOR_EDIT
+            try:
+                mark_task_waiting_review(self.task_id)
+            except Exception as hist_err:
+                logger.warning(f"History: Không thể cập nhật trạng thái waiting_review: {hist_err}")
+
             await self.emit({
                 "status": "ACTION_REQUIRED",
                 "action": "EDIT_SCRIPT",
@@ -242,9 +301,22 @@ class VideoRepurposePipeline:
 
             return self.vietnamese_srt
 
+        except asyncio.CancelledError:
+            self._cancelled = True
+            self.state = PipelineState.CANCELLED
+            try:
+                mark_task_cancelled(self.task_id)
+            except Exception as hist_err:
+                logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
+            raise
+
         except Exception as e:
             if self._cancelled:
                 self.state = PipelineState.CANCELLED
+                try:
+                    mark_task_cancelled(self.task_id)
+                except Exception as hist_err:
+                    logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
                 await self.emit({
                     "status": "CANCELLED",
                     "message": "Đã hủy tiến trình theo yêu cầu của người dùng."
@@ -252,6 +324,10 @@ class VideoRepurposePipeline:
                 return ""
 
             self.state = PipelineState.ERROR
+            try:
+                mark_task_error(self.task_id)
+            except Exception as hist_err:
+                logger.warning(f"History: Không thể cập nhật trạng thái error: {hist_err}")
             await self.emit({
                 "status": "ERROR",
                 "message": f"Lỗi bóc tách & dịch thuật: {str(e)}"
@@ -366,9 +442,22 @@ class VideoRepurposePipeline:
             await self.emit(success_payload)
             return success_payload
 
+        except asyncio.CancelledError:
+            self._cancelled = True
+            self.state = PipelineState.CANCELLED
+            try:
+                mark_task_cancelled(self.task_id)
+            except Exception as hist_err:
+                logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
+            raise
+
         except Exception as e:
             if self._cancelled:
                 self.state = PipelineState.CANCELLED
+                try:
+                    mark_task_cancelled(self.task_id)
+                except Exception as hist_err:
+                    logger.warning(f"History: Không thể cập nhật trạng thái cancelled: {hist_err}")
                 await self.emit({
                     "status": "CANCELLED",
                     "message": "Đã hủy tiến trình theo yêu cầu của người dùng."
@@ -376,6 +465,10 @@ class VideoRepurposePipeline:
                 return {}
 
             self.state = PipelineState.ERROR
+            try:
+                mark_task_error(self.task_id)
+            except Exception as hist_err:
+                logger.warning(f"History: Không thể cập nhật trạng thái error: {hist_err}")
             await self.emit({
                 "status": "ERROR",
                 "message": f"Lỗi nhúng phụ đề: {str(e)}"
