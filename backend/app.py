@@ -38,9 +38,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount outputs directory so browser can stream preview audio/video
-app.mount("/outputs", StaticFiles(directory=str(settings_manager.get_output_dir())), name="outputs")
-
 
 from backend.history_store import load_history, upsert_history, create_task_entry, mark_task_done
 
@@ -239,9 +236,6 @@ async def update_settings_endpoint(payload: dict):
     """
     try:
         updated = settings_manager.save_settings(payload)
-        # Remount /outputs if directory changed
-        new_output_dir = settings_manager.get_output_dir()
-        app.mount("/outputs", StaticFiles(directory=str(new_output_dir)), name="outputs")
         return {
             "status": "success",
             "message": "Đã lưu cài đặt thành công.",
@@ -375,7 +369,7 @@ async def open_folder(path: str = Query(..., description="Target directory path 
     target = Path(path).resolve()
     base_outputs = settings_manager.get_output_dir().resolve()
 
-    if not str(target).startswith(str(base_outputs)) or not target.exists():
+    if not target.is_relative_to(base_outputs) or not target.exists():
         raise HTTPException(status_code=400, detail="Đường dẫn không hợp lệ hoặc không tồn tại.")
 
     try:
@@ -555,6 +549,14 @@ async def websocket_process_endpoint(websocket: WebSocket):
 
             action = client_msg.get("action")
             if action == "RESUME_WITH_SCRIPT":
+                req_task_id = (client_msg.get("task_id") or "").strip()
+                if req_task_id and req_task_id not in (task_id, pipeline.task_id):
+                    await ws_emitter({
+                        "status": "ERROR",
+                        "message": f"task_id không khớp với phiên xử lý hiện tại ({req_task_id} != {pipeline.task_id})."
+                    })
+                    continue
+
                 edited_srt = client_msg.get("edited_srt", "")
                 sub_style = client_msg.get("sub_style", {})
 
@@ -604,6 +606,21 @@ async def websocket_process_endpoint(websocket: WebSocket):
             await websocket.close()
         except Exception:
             pass
+
+
+@app.get("/outputs/{task_id}/{file_path:path}")
+async def serve_output_file(task_id: str, file_path: str):
+    """
+    Dynamically serves generated task files from the active configured output_dir.
+    Supports HTTP Range requests via FileResponse and enforces directory containment.
+    """
+    base_dir = settings_manager.get_output_dir().resolve()
+    target = (base_dir / task_id / file_path).resolve()
+    if not target.is_relative_to(base_dir):
+        raise HTTPException(status_code=403, detail="Đường dẫn không hợp lệ.")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Không tìm thấy tệp.")
+    return FileResponse(path=str(target))
 
 
 # Serve index.html directly at root URL

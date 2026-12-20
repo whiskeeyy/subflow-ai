@@ -31,6 +31,7 @@ export function initPipeline({
 }) {
 
   let socket = null;
+  let socketTaskId = null;
 
   function connectWebSocket(taskId) {
     setCurrentTaskId(taskId);
@@ -38,23 +39,29 @@ export function initPipeline({
     if (socket) {
       try { socket.close(); } catch(e) {}
     }
-    socket = new WebSocket(`${protocol}//${window.location.host}/ws/process`);
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/process`);
+    socket = ws;
+    socketTaskId = taskId;
 
-    socket.onopen = () => {
+    ws.onopen = () => {
       updateConnectionStatus('processing');
       appendLog('Đã kết nối WebSocket. Bắt đầu bóc tách âm thanh & dịch thuật...', 'system');
-      socket.send(JSON.stringify({ task_id: taskId }));
+      ws.send(JSON.stringify({ task_id: taskId }));
     };
 
-    socket.onmessage = (event) => {
+    ws.onmessage = (event) => {
       try {
-        handleWsMessage(JSON.parse(event.data));
+        const parsed = JSON.parse(event.data);
+        if (parsed.task_id && socket === ws) {
+          socketTaskId = parsed.task_id;
+        }
+        handleWsMessage(parsed);
       } catch(e) {
         appendLog(`Server: ${event.data}`, 'info');
       }
     };
 
-    socket.onerror = () => {
+    ws.onerror = () => {
       appendLog('Lỗi kết nối WebSocket.', 'error');
       setProcessingState(false);
       setSubmittingState(false);
@@ -66,7 +73,10 @@ export function initPipeline({
       });
     };
 
-    socket.onclose = () => {
+    ws.onclose = () => {
+      if (socket === ws) {
+        socketTaskId = null;
+      }
       appendLog('Kết nối WebSocket đã đóng.', 'info');
       updateConnectionStatus('ready');
     };
@@ -159,9 +169,11 @@ export function initPipeline({
   }
 
   async function sendPhase2(editedSrt, subStyle) {
-    if (socket && socket.readyState === WebSocket.OPEN) {
+    const currentTaskId = getCurrentTaskId();
+    if (socket && socket.readyState === WebSocket.OPEN && socketTaskId === currentTaskId) {
       socket.send(JSON.stringify({
         action: 'RESUME_WITH_SCRIPT',
+        task_id: currentTaskId,
         edited_srt: editedSrt,
         sub_style: subStyle
       }));
@@ -170,7 +182,7 @@ export function initPipeline({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          task_id: getCurrentTaskId(),
+          task_id: currentTaskId,
           edited_srt: editedSrt,
           sub_style: subStyle
         })

@@ -12,6 +12,8 @@ from backend.settings_manager import settings_manager
 
 logger = logging.getLogger("merge_task")
 
+MP4_COMPATIBLE_AUDIO_CODECS = {"aac", "mp3", "ac3", "eac3", "alac", "mp2"}
+
 
 def find_ffmpeg() -> str:
     """
@@ -42,6 +44,109 @@ def find_ffmpeg() -> str:
             if matches:
                 return str(matches[0])
     return ""
+
+
+def find_ffprobe() -> str:
+    """
+    Finds ffprobe executable from PyInstaller bundle, local ffmpeg_bin,
+    sibling of ffmpeg, PATH, or common WinGet installation directories.
+    """
+    # 1. Check PyInstaller bundle
+    if hasattr(sys, "_MEIPASS"):
+        bundled = Path(sys._MEIPASS) / "ffmpeg_bin" / "ffprobe.exe"
+        if bundled.exists():
+            return str(bundled)
+
+    # 2. Check local project ffmpeg_bin folder
+    local_bin = Path(__file__).resolve().parent.parent.parent / "ffmpeg_bin" / "ffprobe.exe"
+    if local_bin.exists():
+        return str(local_bin)
+
+    # 3. Check sibling of find_ffmpeg()
+    ffmpeg_bin = find_ffmpeg()
+    if ffmpeg_bin:
+        ffmpeg_dir = Path(ffmpeg_bin).parent
+        for candidate_name in ("ffprobe.exe", "ffprobe"):
+            sibling = ffmpeg_dir / candidate_name
+            if sibling.exists():
+                return str(sibling)
+
+    # 4. Check PATH
+    p = shutil.which("ffprobe")
+    if p:
+        return p
+
+    # 5. Check WinGet Packages
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if local_app_data:
+        winget_pkg = Path(local_app_data) / "Microsoft" / "WinGet" / "Packages"
+        if winget_pkg.exists():
+            matches = list(winget_pkg.glob("**/ffprobe.exe"))
+            if matches:
+                return str(matches[0])
+    return ""
+
+
+def probe_audio_codec(video_path: str) -> Optional[str]:
+    """
+    Probes the primary audio stream codec of a media file using ffprobe.
+    Returns the lowercased codec name (e.g., 'aac', 'opus', 'pcm_s16le') or None.
+    """
+    ffprobe_bin = find_ffprobe()
+    if not ffprobe_bin:
+        return None
+
+    cmd = [
+        ffprobe_bin,
+        "-v", "error",
+        "-select_streams", "a:0",
+        "-show_entries", "stream=codec_name",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(video_path),
+    ]
+    kwargs = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            shell=False,
+            **kwargs,
+        )
+        if res.returncode == 0 and res.stdout:
+            lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
+            if lines:
+                return lines[0].lower()
+    except Exception as exc:
+        logger.debug(f"Could not probe audio codec for {video_path}: {exc}")
+    return None
+
+
+def get_audio_codec_args(video_path: str, output_path: str) -> list:
+    """
+    Returns safe FFmpeg audio encoding arguments for the target container.
+    For .mp4/.mov/.m4v outputs, transcodes incompatible codecs (e.g. opus, vorbis, pcm_*)
+    to AAC 192k; otherwise copies the original audio stream losslessly.
+    """
+    if Path(output_path).suffix.lower() in {".mp4", ".mov", ".m4v"}:
+        codec = probe_audio_codec(video_path)
+        if codec and codec.lower() not in MP4_COMPATIBLE_AUDIO_CODECS:
+            return ["-c:a", "aac", "-b:a", "192k"]
+    return ["-c:a", "copy"]
+
+
+def _escape_ffmpeg_filter_filename(name: str) -> str:
+    """Escapes special libass/lavfi characters in a relative subtitle filename."""
+    escaped = name.replace("\\", "\\\\")
+    for ch in ("'", ":", ",", ";", "[", "]"):
+        escaped = escaped.replace(ch, f"\\{ch}")
+    return escaped
 
 
 def format_ffmpeg_sub_path(path: str) -> str:
@@ -85,7 +190,8 @@ def _run_ffmpeg_pipeline(
     total_duration_sec: Optional[float] = None,
     progress_callback: Optional[Callable[[int, str, str, Optional[float]], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
-    on_process_started: Optional[Callable[[subprocess.Popen], None]] = None
+    on_process_started: Optional[Callable[[subprocess.Popen], None]] = None,
+    cwd: Optional[str] = None
 ) -> str:
     """
     Executes FFmpeg with -progress pipe:1, parsing real-time progress (fps, speed, out_time, ETA)
@@ -94,12 +200,16 @@ def _run_ffmpeg_pipeline(
     kwargs = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    if cwd is not None:
+        kwargs["cwd"] = cwd
 
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         bufsize=1,
         universal_newlines=True,
         **kwargs
@@ -255,9 +365,11 @@ def burn_subtitles_to_video(
         f"BorderStyle=1,Alignment=2,PlayResY={safe_play_res_y},MarginV={safe_margin_v}"
     )
 
-    # 3. Subtitles filter with properly escaped Windows path
-    escaped_srt = format_ffmpeg_sub_path(str(s_path))
-    sub_filter = f"subtitles=filename='{escaped_srt}':force_style='{force_style_str}'"
+    # 3. Subtitles filter using relative filename with cwd=s_path.parent for Windows lavfi safety
+    escaped_srt_name = _escape_ffmpeg_filter_filename(s_path.name)
+    sub_filter = f"subtitles=filename='{escaped_srt_name}':force_style='{force_style_str}'"
+    task_cwd = str(s_path.parent)
+    audio_args = get_audio_codec_args(str(v_path), str(out_path))
 
     # Base FFmpeg input with nostdin and progress pipe
     base_args = [
@@ -279,7 +391,7 @@ def burn_subtitles_to_video(
             "-preset", "p4",
             "-cq", "23",
             "-pix_fmt", "yuv420p",
-            "-c:a", "copy",
+            *audio_args,
             str(out_path),
             "-y"
         ]
@@ -291,7 +403,8 @@ def burn_subtitles_to_video(
                 total_duration_sec=total_duration_sec,
                 progress_callback=progress_callback,
                 cancel_check=cancel_check,
-                on_process_started=on_process_started
+                on_process_started=on_process_started,
+                cwd=task_cwd
             )
         except subprocess.CalledProcessError as exc:
             logger.warning(
@@ -299,13 +412,13 @@ def burn_subtitles_to_video(
                 "Tự động chuyển sang CPU encoder (libx264)..."
             )
 
-    # 5. CPU Encoding Fallback (libx264, preset veryfast, lossless audio copy)
+    # 5. CPU Encoding Fallback (libx264, preset veryfast)
     cpu_cmd = base_args + [
         "-c:v", "libx264",
         "-preset", "veryfast",
         "-crf", "22",
         "-pix_fmt", "yuv420p",
-        "-c:a", "copy",
+        *audio_args,
         str(out_path),
         "-y"
     ]
@@ -318,7 +431,8 @@ def burn_subtitles_to_video(
             total_duration_sec=total_duration_sec,
             progress_callback=progress_callback,
             cancel_check=cancel_check,
-            on_process_started=on_process_started
+            on_process_started=on_process_started,
+            cwd=task_cwd
         )
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"FFmpeg render video thất bại: {exc.output}") from exc

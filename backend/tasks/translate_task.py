@@ -270,7 +270,9 @@ def translate_srt_to_vietnamese(
     """
     settings = settings_manager.get_settings()
     configured_engine = settings.get("translation", {}).get("engine", "google_gtx")
-    configured_key = api_key or settings.get("translation", {}).get("api_key", "")
+    settings_key = (settings.get("translation", {}).get("api_key", "") or "").strip()
+    fallback_key = (api_key or "").strip()
+    configured_key = settings_key or fallback_key
 
     if (prefer_openai or configured_engine == "openai") and configured_key and configured_key.startswith("sk-"):
         try:
