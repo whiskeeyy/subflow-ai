@@ -76,12 +76,13 @@ Các thành phần sau đã được xác định **nằm ngoài phạm vi MVP**
   - Dọn sạch các tùy chọn ảo trên UI và dead code v1.
 
 ### 4.2. Lộ trình tiếp theo
-- **Giai đoạn `v2.1.1` — Hardening & Ổn định Production**:
-  - Sửa `BatchManager.update_task_srt()` dùng `settings_manager.get_output_dir()` thay cho biến `OUTPUTS_DIR` chưa import (và kiểm tra `res.ok` ở frontend).
-  - Chuyển `DEFAULT_OUTPUTS_DIR` từ thư mục cài đặt sang `%USERPROFILE%\Videos\SubFlowAI` và bỏ xóa dữ liệu xuất khi gỡ cài đặt trong `installer.iss`.
+- **Giai đoạn `v2.1.1` — Hardening & Ổn định Production (Đã hoàn tất)**:
+  - Đã hoàn tất: sửa `BatchManager.update_task_srt()` dùng `settings_manager.get_output_dir()` kèm xác thực chống path traversal `Path.is_relative_to()`.
+  - Đã hoàn tất: chuyển `DEFAULT_OUTPUTS_DIR` sang `%USERPROFILE%\Videos\SubFlowAI` (có fallback khi `OSError` trong `get_output_dir()`), đồng bộ `history_store.py` đọc `history.json` động, và bỏ xóa `{app}\*` trong `[UninstallDelete]` của `installer.iss` để bảo toàn dữ liệu người dùng.
   - Đã hoàn tất: giao diện dùng bộ CSS cục bộ (`tokens.css`, `utilities.css`, `studio.css`, `app.css`) và font hệ thống Windows (Segoe UI Variable / Cascadia Mono); đã loại bỏ `cdn.tailwindcss.com` và Google Fonts nên chạy 100% khi không có Internet. Design system: nền charcoal trung tính + màu nhấn Playhead Teal `#14B8A6`.
-  - Sửa phục vụ `/outputs` động qua custom `FileResponse` (khắc phục 404 khi đổi `output_dir` trong phiên chạy), gán `lastOutputDir` cho nút *"Mở thư mục"*, và tách biệt WebSocket khi mở dự án từ History.
-  - Bổ sung bộ kiểm thử tự động `pytest` cho SRT parser, FFmpeg filter escaping, `BatchManager` và `SettingsManager`.
+  - Đã hoàn tất: phục vụ `/outputs/{task_id}/{file_path:path}` động qua `FileResponse` (hỗ trợ HTTP Range, phản ánh ngay khi đổi `output_dir`), gia cố `Path.is_relative_to()` trên `/api/open-folder` và `/outputs`, ràng buộc `task_id` cho `RESUME_WITH_SCRIPT` trên `/ws/process` (frontend tự fallback `POST /api/re-render` khi mở từ History), và ưu tiên `settings.translation.api_key` hơn `.env`.
+  - Đã hoàn tất: chạy FFmpeg với `cwd=task_dir` + tên phụ đề tương đối đã escape trong `merge_task.py`, bổ sung `ffprobe` kiểm tra codec âm thanh (giữ `-c:a copy` cho codec tương thích MP4 và tự động transcode sang `aac` 192k với `opus`/`pcm_s16le` từ `.mkv`/`.mov`).
+  - Đã hoàn tất: bổ sung bộ kiểm thử tự động `pytest` gồm 29 tests cô lập (`tests/test_storage_and_batch.py` và `tests/test_api_and_tasks.py`).
 - **Giai đoạn `v2.2` — Mở rộng Tính năng**:
   - Hỗ trợ đầy đủ đa ngôn ngữ nguồn (`en`, `ja`, `ko`) kèm nhận diện ký tự không phụ thuộc riêng CJK.
   - Tích hợp chính thức **Google Gemini AI** và **DeepL API** vào `translate_task.py` (kèm progress & cancel token).

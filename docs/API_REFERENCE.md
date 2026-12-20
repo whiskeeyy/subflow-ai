@@ -132,7 +132,7 @@ Lưu nội dung phụ đề đã chỉnh sửa vào `sub_viet.srt` của tác v�
     "message": "Đã lưu phụ đề thành công."
   }
   ```
-*(Ghi chú kỹ thuật v2.1: Cần đảm bảo `BatchManager.update_task_srt()` sử dụng `settings_manager.get_output_dir()`, xem mục Lộ trình `v2.1.1` trong `SCOPE_AND_MVP.md`).*
+*(Ghi chú kỹ thuật: `BatchManager.update_task_srt()` lấy đường dẫn động từ `settings_manager.get_output_dir()` và xác thực `task_id` bằng `Path.is_relative_to()` để chống path traversal).*
 
 ---
 
@@ -256,7 +256,7 @@ Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` đ�
 ---
 
 ### 1.10. Mở Thư Mục Cục Bộ
-Mở trình quản lý tệp gốc của hệ điều hành (Windows Explorer, macOS Finder, Linux `xdg-open`) tại thư mục xuất. Có kiểm tra hợp lệ đường dẫn nằm trong thư mục `outputs` đã cấu hình.
+Mở trình quản lý tệp gốc của hệ điều hành (Windows Explorer, macOS Finder, Linux `xdg-open`) tại thư mục xuất. Đường dẫn mục tiêu được chuẩn hóa và xác thực bằng `target.is_relative_to(base_outputs)` (với `base_outputs = settings_manager.get_output_dir().resolve()`); trả lỗi `400` nếu nằm ngoài thư mục xuất hoặc không tồn tại.
 
 - **URL**: `/api/open-folder`
 - **Phương thức**: `GET`
@@ -430,6 +430,18 @@ Gửi tín hiệu dừng ngay lập tức tiến trình Phase 1 hoặc Phase 2 �
 
 ---
 
+### 1.17. Phục Vụ Tệp Xuất Động (Dynamic Outputs Serving)
+Phục vụ các tệp video/phụ đề trong thư mục xuất (`video_goc.mp4`, `sub_viet.srt`, `final_video.mp4`, ...) động qua FastAPI `FileResponse` thay cho static mount cố định:
+
+- **URL**: `/outputs/{task_id}/{file_path:path}`
+- **Phương thức**: `GET`
+- **Hành vi**:
+  - Đọc đường dẫn gốc động từ `settings_manager.get_output_dir()`, phản ánh ngay lập tức khi người dùng thay đổi `output_dir` trong phiên chạy mà không cần khởi động lại server.
+  - Hỗ trợ `HTTP Range` (`206 Partial Content`) cho trình phát video `<video>` tua mượt.
+  - Xác thực chống path traversal bằng `Path.is_relative_to()`: trả `403 Forbidden` nếu đường dẫn vượt ra ngoài thư mục xuất, và `404 Not Found` nếu tệp không tồn tại.
+
+---
+
 ## 2. Giao Thức WebSocket (`/ws/process`)
 
 Quy trình xử lý tương tác thời gian thực (Human-in-the-Loop) cho luồng video đơn lẻ.
@@ -470,6 +482,7 @@ Client                                      Server
 ```json
 {
   "action": "RESUME_WITH_SCRIPT",
+  "task_id": "task_a1b2c3d4",
   "edited_srt": "1\n00:00:00,000 --> 00:00:01,200\nTên tôi là YT\n\n...",
   "sub_style": {
     "color_bgr": "&H0000FFFF&",
@@ -480,6 +493,9 @@ Client                                      Server
   }
 }
 ```
+- Trường `task_id` (tùy chọn) giúp ràng buộc phiên WebSocket với đúng tác vụ đang hiển thị trên Editor:
+  - **Backend (`backend/app.py`)**: Nếu client gửi `task_id` khác với `task_id` của phiên WebSocket hiện tại, server phát thông điệp `{"status": "ERROR", ...}` và bỏ qua `run_phase_2()`.
+  - **Frontend (`frontend/js/pipeline.js`)**: Theo dõi `socketTaskId` theo kết nối WebSocket đang mở; chỉ gửi `RESUME_WITH_SCRIPT` kèm `task_id` khi `socket.readyState === WebSocket.OPEN && socketTaskId === currentTaskId`, ngược lại (ví dụ khi mở lại dự án từ Lịch sử) sẽ tự động fallback sang `POST /api/re-render`.
 
 #### C. Hủy tác vụ đang chạy (Cancel)
 ```json

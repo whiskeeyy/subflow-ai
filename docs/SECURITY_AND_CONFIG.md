@@ -17,9 +17,9 @@ Tài liệu này quy định mô hình phân quyền trên máy tính cục bộ
 ### 1.2. Phân Tách Đặc Quyền Hệ Điều Hành (Windows Privileges)
 | Giai đoạn | Quyền thực thi | Vị trí ghi dữ liệu | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **Cài đặt (`SubFlowAI_Setup_v2.1.exe`)** | `PrivilegesRequired=admin` (`installer.iss`) | `{autopf}\SubFlow AI` (`C:\Program Files\SubFlow AI`) | Chỉ cần quyền Admin khi cài/gỡ phần mềm vào `Program Files`. |
+| **Cài đặt (`SubFlowAI_Setup_v2.1.exe`)** | `PrivilegesRequired=admin` (`installer.iss`) | `{autopf}\SubFlow AI` (`C:\Program Files\SubFlow AI`) | Chỉ cần quyền Admin khi cài/gỡ phần mềm vào `Program Files`. `installer.iss` đã bỏ xóa `{app}\*` trong `[UninstallDelete]` nên dữ liệu cấu hình/model (`%APPDATA%\SubFlowAI`) và video đã xuất (`%USERPROFILE%\Videos\SubFlowAI`) được giữ nguyên khi cài đè hoặc gỡ cài đặt. |
 | **Vận hành (`SubFlowAI.exe`)** | Standard User (Không cần Admin) | `%APPDATA%\SubFlowAI\` (`settings.json`, `models\`) | Mọi dữ liệu cấu hình và mô hình AI đều ghi trong vùng hồ sơ người dùng. |
-| **Thư mục xuất Video (`output_dir`)** | Quyền ghi của User hiện tại | Cấu hình trong Settings Tab Lưu trữ | **Khuyến nghị quan trọng**: Khi chạy bản cài vào `C:\Program Files`, người dùng cần trỏ `output_dir` ra thư mục thuộc quyền ghi của user (ví dụ `D:\Videos\SubFlowAI` hoặc `%USERPROFILE%\Videos`) để tránh lỗi `Access Denied` và tránh bị xóa khi gỡ cài đặt. *(Phiên bản `v2.1.1` sẽ đổi mặc định sang `%USERPROFILE%\Videos\SubFlowAI`).* |
+| **Thư mục xuất Video (`output_dir`)** | Quyền ghi của User hiện tại | Mặc định `%USERPROFILE%\Videos\SubFlowAI` (có thể đổi trong Settings Tab Lưu trữ) | `DEFAULT_OUTPUTS_DIR` tách biệt khỏi thư mục cài đặt để tránh lỗi `Access Denied` khi chạy trong `Program Files`. Nếu hệ thống hạn chế quyền tạo thư mục (`OSError`), `SettingsManager.get_output_dir()` tự động fallback về `settings_file.parent / "outputs"` rồi `PROJECT_ROOT / "outputs"`. |
 
 ---
 
@@ -30,22 +30,29 @@ Tài liệu này quy định mô hình phân quyền trên máy tính cục bộ
    - Tệp `.env` chứa khóa cá nhân được khai báo trong `.gitignore` để không bao giờ đẩy lên Git.
    - Cấu hình `SubFlowAI.spec` **không thu thập tệp `.env`** vào gói PyInstaller nhằm ngăn chặn rò rỉ khóa API khi phân phối file `.exe`.
    - Tài liệu `.env.example` chỉ lưu giá trị mẫu giữ chỗ (`your_openai_api_key_here`).
-2. **Lưu trữ API Key phía người dùng**:
+2. **Lưu trữ & Độ ưu tiên API Key phía người dùng**:
    - API Key (tùy chọn khi dùng OpenAI GPT-4o mini) do người dùng tự nhập trong Tab *Dịch thuật* được ẩn dưới input `type="password"` và lưu cục bộ tại `%APPDATA%\SubFlowAI\settings.json`.
+   - Trong `backend/tasks/translate_task.py`, khóa `settings.translation.api_key` (sau khi `.strip()`) được **ưu tiên cao hơn** biến môi trường `OPENAI_API_KEY` trong `.env`.
    - Khóa chỉ được gửi qua HTTPS trực tiếp tới `api.openai.com` khi người dùng chọn engine `openai`.
 
 ### 2.2. Phòng Chống Path Traversal & Thực Thi Lệnh An Toàn
-- **Kiểm soát đường dẫn `GET /api/open-folder`**:
-  - `backend/app.py` gọi `Path(path).resolve()` và kiểm tra đường dẫn mục tiêu phải nằm trong `settings_manager.get_output_dir().resolve()` trước khi gọi `os.startfile()` / `open` / `xdg-open`.
+- **Kiểm soát đường dẫn bằng `Path.is_relative_to()`**:
+  - `GET /api/open-folder`: `backend/app.py` chuẩn hóa `Path(path).resolve()` và xác thực `target.is_relative_to(base_outputs)` (với `base_outputs = settings_manager.get_output_dir().resolve()`) trước khi gọi `os.startfile()` / `open` / `xdg-open`.
+  - `GET /outputs/{task_id}/{file_path:path}`: xác thực đường dẫn tệp sau khi `resolve()` phải nằm trong thư mục `output_dir` hiện hành bằng `is_relative_to()` (trả `403 Forbidden` nếu phát hiện path traversal, `404 Not Found` nếu tệp không tồn tại).
+  - `BatchManager.update_task_srt()`: kiểm tra `task_dir.is_relative_to(outputs_root)` và `task_dir != outputs_root` để chặn `task_id` rỗng hoặc chứa ký tự leo thư mục (`..`).
 - **Thực thi Subprocess không qua Shell (`shell=False`)**:
   - Toàn bộ tiến trình con (`ffmpeg`, `ffprobe`, `nvidia-smi`, `powershell.exe` hộp thoại chọn thư mục) được gọi bằng mảng đối số `list[str]` (không nối chuỗi shell) kèm cờ `subprocess.CREATE_NO_WINDOW` trên Windows.
 - **Ghi tệp cấu hình nguyên tử (Atomic Write)**:
   - `SettingsManager.save_settings()` ghi ra tệp tạm `settings.json.tmp` trước khi dùng `os.replace()` thay thế `settings.json`, phòng tránh hỏng cấu hình khi mất điện hoặc tắt app đột ngột.
 
-### 2.3. Các Hạng Mục Gia Cố Bảo Mật Đã Ghi Nhận cho `v2.1.1`
-- Thu hẹp `CORSMiddleware(allow_origins=["*"])` trong `backend/app.py` về danh sách loopback `http://127.0.0.1:*` / `http://localhost:*` ở chế độ Desktop.
-- Nâng cấp kiểm tra tiền tố đường dẫn trong `/api/open-folder` từ `str(target).startswith(...)` sang `target.is_relative_to(base_outputs)`.
-- Bổ sung hàm escape HTML trước khi render nội dung phụ đề/tên file vào `innerHTML` trong `editor.js`, `batch.js`, `history.js`.
+### 2.3. Trạng Thái Gia Cố Bảo Mật (`v2.1.1`)
+- **Đã hoàn tất**:
+  - Chặn path traversal bằng `Path.is_relative_to()` trên `/api/open-folder`, `/outputs/{task_id}/{file_path:path}`, và `BatchManager.update_task_srt()`.
+  - Tách `DEFAULT_OUTPUTS_DIR` sang `%USERPROFILE%\Videos\SubFlowAI` (có fallback khi `OSError`) và bảo toàn dữ liệu người dùng khi gỡ cài đặt trong `installer.iss`.
+  - Ưu tiên `settings.translation.api_key` (đã `.strip()`) hơn `OPENAI_API_KEY` trong `.env`.
+  - Render DOM chống XSS (escape HTML / dùng `.textContent`, `.value`) trong `editor.js`, `batch.js`, `history.js`, `settings.js`, `ui_dialog.js`.
+- **Còn mở cho đợt kế tiếp**:
+  - Thu hẹp `CORSMiddleware(allow_origins=["*"])` trong `backend/app.py` về danh sách loopback `http://127.0.0.1:*` / `http://localhost:*` ở chế độ Desktop.
 
 ---
 
@@ -67,7 +74,7 @@ Khi thiếu tệp hoặc thiếu khóa, `SettingsManager` tự động hợp nh�
 ```json
 {
   "storage": {
-    "output_dir": "D:\\DVRT\\outputs",
+    "output_dir": "C:\\Users\\<User>\\Videos\\SubFlowAI",
     "auto_cleanup_audio": true
   },
   "ai": {
@@ -103,5 +110,5 @@ Khi thiếu tệp hoặc thiếu khóa, `SettingsManager` tự động hợp nh�
 
 ### 3.3. Biến Môi Trường Tùy Chọn (`.env`)
 Tệp `.env` tại thư mục gốc là **tùy chọn** cho môi trường lập trình (không bắt buộc để chạy app):
-- `OPENAI_API_KEY`: Khóa OpenAI dự phòng trên môi trường dev (chỉ dùng nếu engine là `openai`).
+- `OPENAI_API_KEY`: Khóa OpenAI dự phòng trên môi trường dev (chỉ dùng nếu engine là `openai` và `settings.translation.api_key` đang để trống).
 - `HOST`, `PORT`, `DEBUG`: Biến cấu hình tham khảo trong `backend/config.py` (mặc định `0.0.0.0`, `8000`, `False`).

@@ -18,7 +18,7 @@ flowchart TB
     subgraph L2 ["Layer 2: Interface & Transport Layer (FastAPI v2.1.0)"]
         REST["REST Endpoints (/api/upload, /api/batch/*, /api/settings*, /api/models*, /api/history, /api/re-render, /api/pipeline/cancel)"]
         WS["WebSocket Duplex (/ws/process)"]
-        Static["Static Mounts (/outputs -> dynamic output_dir, / -> frontend/)"]
+        Static["Dynamic /outputs FileResponse + Static / -> frontend/"]
     end
 
     subgraph L3 ["Layer 3: Application & Orchestration Layer"]
@@ -26,14 +26,14 @@ flowchart TB
         BM["BatchManager (asyncio.Queue + asyncio.Lock _render_lock)"]
         MD["ModelDownloader (HuggingFace / hf-mirror + HTTP Range Resume)"]
         SM["SettingsManager (Atomic JSON + Hardware/cuBLAS Diagnostics)"]
-        HS["HistoryStore (outputs/history.json, tối đa 50 dự án)"]
+        HS["HistoryStore (dynamic output_dir/history.json, tối đa 50 dự án)"]
     end
 
     subgraph L4 ["Layer 4: Domain Processing Tasks Layer"]
         T1["extract_task.py (FFmpeg 16kHz Mono MP3 + CREATE_NO_WINDOW)"]
         T2["transcribe_task.py (faster-whisper Lazy Cache + CUDA->CPU Runtime Fallback)"]
         T3["translate_task.py (Bracket-Tagged Batch 25 cues + has_cjk + 3-Tier Fallback / OpenAI)"]
-        T4["merge_task.py (FFmpeg Hardsub ASS + -c:a copy + NVENC->libx264 Fallback)"]
+        T4["merge_task.py (FFmpeg Hardsub ASS + cwd=task_dir + ffprobe Audio Codec Check + NVENC->libx264)"]
     end
 
     subgraph L5 ["Layer 5: Infrastructure, Storage & External Services"]
@@ -83,7 +83,7 @@ d:\DVRT/
 │   ├── settings_manager.py     # Đọc/ghi %APPDATA%\SubFlowAI\settings.json, chẩn đoán GPU/cuBLAS/NVENC
 │   ├── model_downloader.py     # Quản lý catalog model Whisper, tải chunked có HTTP Range resume & hf-mirror
 │   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue) & khóa render (_render_lock)
-│   ├── history_store.py        # Quản lý metadata lịch sử dự án (history.json, tối đa 50 mục)
+│   ├── history_store.py        # Quản lý metadata lịch sử dự án (đọc/ghi động history.json theo settings_manager.get_output_dir(), tối đa 50 mục)
 │   ├── workflows/
 │   │   ├── __init__.py
 │   │   └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2) & proc.kill()
@@ -92,7 +92,7 @@ d:\DVRT/
 │       ├── extract_task.py     # FFmpeg tách audio 16kHz Mono MP3 (CREATE_NO_WINDOW)
 │       ├── transcribe_task.py  # faster-whisper lazy cache, phát quote live & runtime CUDA->CPU fallback
 │       ├── translate_task.py   # Bracket-Tagged Batching (25 câu), has_cjk, fallback 3 tầng & OpenAI
-│       └── merge_task.py       # FFmpeg burn hardsub ASS, escape đường dẫn Windows, NVENC/libx264 fallback
+│       └── merge_task.py       # FFmpeg burn hardsub ASS (cwd=task_dir + relative sub name), kiểm tra codec âm thanh qua ffprobe, NVENC/libx264 fallback
 ├── frontend/
 │   ├── index.html              # Shell HTML, Navbar, 2 Workspaces (Single/Batch), Editor, Settings, Wizard, Modals
 │   ├── css/
@@ -115,6 +115,9 @@ d:\DVRT/
 │       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper, hỗ trợ Escape & dùng chung showToast
 │       ├── ui_dialog.js        # Studio Error/Confirm Modals (phân lớp phím Escape) & hệ thống Toast thống nhất duy nhất (#toastContainer, chống XSS)
 │       └── utils.js            # Parse/serialize SRT, convert sang WebVTT, chuyển màu Hex <-> ASS BGR
+├── tests/                      # Bộ kiểm thử tự động pytest (29 tests cô lập APPDATA & output_dir)
+│   ├── test_storage_and_batch.py # 16 tests: SettingsManager, DEFAULT_OUTPUTS_DIR, HistoryStore động, BatchManager.update_task_srt
+│   └── test_api_and_tasks.py   # 13 tests: /outputs FileResponse, /api/open-folder, WS task_id, API key priority, merge_task ffprobe/cwd
 ├── .agents/
 │   └── skills/                 # 5 skill nội bộ subflow-* + 3 community skills (frontend-design, test-driven-development, systematic-debugging)
 ├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop độc lập
@@ -201,13 +204,16 @@ Thay vì bắn hàng loạt request đơn lẻ dễ bị Google chặn `HTTP 429
   - Nếu khoảng trống tới câu kế tiếp `>= 0.8s`: lấp vừa `newEnd = nextCue.start - 0.05s`.
   - Nếu khoảng trống `< 0.8s`: cấp mặc định `1.2s` cho câu mới và tự động tịnh tiến toàn bộ các câu phía sau thêm `shiftDelta = (newEnd + 0.05s) - nextCue.start` để tránh đè phụ đề.
 
-### 4.4. Burn Hardsub FFmpeg & Đóng gói Đường Dẫn (`backend/tasks/merge_task.py`)
-- **Escape Đường dẫn Windows**: `format_ffmpeg_sub_path()` chuẩn hóa dấu `\` $\rightarrow$ `/` và escape ký tự `:` (`D\:/...`) trước khi đưa vào bộ lọc `subtitles=filename='...':force_style='...'`.
+### 4.4. Burn Hardsub FFmpeg, Tương Thích Codec Âm Thanh & Đường Dẫn (`backend/tasks/merge_task.py`)
+- **Chạy FFmpeg tại thư mục tác vụ (`cwd=task_dir`) & Escape Đường dẫn**: `burn_subtitles_to_video()` chuẩn hóa đường dẫn tuyệt đối cho video nguồn/đích, chạy FFmpeg với `cwd=str(s_path.parent)` và truyền tên tệp phụ đề tương đối đã escape (`s_path.name`) vào bộ lọc `subtitles=filename='...':force_style='...'` để tránh lỗi ký tự đặc biệt/Unicode/dấu `:` trên đường dẫn Windows (`format_ffmpeg_sub_path()` vẫn được giữ để tương thích).
+- **Kiểm tra Codec Âm thanh qua `ffprobe`**: `find_ffprobe()`, `probe_audio_codec()` (`shell=False`, `CREATE_NO_WINDOW`, `timeout=15`) và `get_audio_codec_args()` tự động kiểm tra codec âm thanh của video nguồn:
+  - Giữ nguyên `-c:a copy` (không nén lại) với các codec tương thích container MP4 (như `aac`, `mp3`, ...).
+  - Tự động chuyển mã sang `-c:a aac -b:a 192k` nếu nguồn (ví dụ `.mkv`, `.mov`) dùng codec không tương thích MP4 như `opus` hoặc `pcm_s16le`.
 - **Chuyển đổi Hệ màu ASS**: `hex_rgb_to_ass_bgr()` chuyển mã màu RGB Web (`#RRGGBB`) sang chuẩn Little-Endian BGR của ASS (`&H00BBGGRR&`).
 - **Mã hóa & Dự phòng Encoder**:
-  - Nếu cấu hình GPU/Auto khả dụng `h264_nvenc`: chạy `-c:v h264_nvenc -preset p4 -cq 23 -c:a copy`.
-  - Nếu NVENC lỗi hoặc cấu hình CPU: tự động chạy `libx264 -preset veryfast -crf 22 -c:a copy`.
-- **Telemetry Real-time**: Đọc `stderr` của FFmpeg theo thời gian thực để trích xuất `time=`, `fps=`, `speed=`, tính `%` và `ETA (giây)`.
+  - Nếu cấu hình GPU/Auto khả dụng `h264_nvenc`: chạy `-c:v h264_nvenc -preset p4 -cq 23` kèm tham số âm thanh động (`audio_args`).
+  - Nếu NVENC lỗi hoặc cấu hình CPU: tự động chạy `libx264 -preset veryfast -crf 22` kèm `audio_args`.
+- **Telemetry Real-time**: Đọc `stderr` của FFmpeg theo thời gian thực (giải mã UTF-8) để trích xuất `time=`, `fps=`, `speed=`, tính `%` và `ETA (giây)`.
 
 ### 4.5. Chẩn Đoán Phần Cứng & `cuBLAS` DLL (`backend/settings_manager.py`)
 - Quét GPU NVIDIA qua `nvidia-smi`.
