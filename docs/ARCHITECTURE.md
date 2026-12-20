@@ -18,15 +18,15 @@ flowchart TB
     subgraph L2 ["Layer 2: Interface & Transport Layer (FastAPI v2.2.0)"]
         REST["REST Endpoints (/api/upload, /api/batch/*, /api/settings*, /api/models*, /api/history*, /api/tasks/*/retranslate, /api/re-render, /api/pipeline/cancel)"]
         WS["WebSocket Duplex (/ws/process + run_options)"]
-        Static["Dynamic /outputs FileResponse + Static / -> frontend/"]
+        Static["Dynamic /outputs FileResponse + Static / -> frontend/ (Cache-Control: no-cache cho /js/ & /css/)"]
     end
 
     subgraph L3 ["Layer 3: Application & Orchestration Layer"]
         FSM["VideoRepurposePipeline (2-Phase Human-in-the-Loop FSM + run_options + Instant Cancel)"]
-        BM["BatchManager (asyncio.Queue + _render_lock + Batch Cancel + run_options)"]
+        BM["BatchManager (asyncio.Queue + _render_lock + Per-task Cancel Events + run_options)"]
         MD["ModelDownloader (HuggingFace / hf-mirror + HTTP Range Resume)"]
         SM["SettingsManager (Atomic JSON + Glossary Merge + Hardware/cuBLAS Diagnostics)"]
-        HS["HistoryStore (dynamic output_dir/history.json, .history_dismissed.json tombstone, tối đa 50 dự án)"]
+        HS["HistoryStore (Thread-safe Atomic history.json động, .history_dismissed.json tombstone, tối đa 50 dự án)"]
     end
 
     subgraph L4 ["Layer 4: Domain Processing Tasks Layer"]
@@ -60,7 +60,7 @@ flowchart TB
    - `main_desktop.py` kiểm tra Microsoft Edge WebView2 Runtime qua Windows Registry, cấp phát cổng loopback ngẫu nhiên qua OS (`127.0.0.1:0`), khởi chạy FastAPI/Uvicorn trên daemon thread và mở cửa sổ desktop gốc (`1420x920`, tối thiểu `1024x700`).
    - Frontend thuần Vanilla ES6 Modules (không cần bước build Node.js/Webpack) giao tiếp với backend qua `fetch` và `WebSocket`.
 2. **Layer 2 — Interface & Transport Layer**:
-   - `backend/app.py` (FastAPI `2.1.0`) điều phối toàn bộ REST endpoints, static stream video `/outputs`, và WebSocket `/ws/process` chạy đồng thời luồng xử lý + luồng lắng nghe tín hiệu `CANCEL`.
+   - `backend/app.py` (FastAPI `v2.2.0`) điều phối toàn bộ 22 REST endpoints, static stream video `/outputs`, middleware `Cache-Control: no-cache` cho `/js/` & `/css/`, và WebSocket `/ws/process` chạy đồng thời luồng xử lý + luồng lắng nghe tín hiệu `CANCEL`.
 3. **Layer 3 — Application & Orchestration Layer**:
    - **State Machine (`VideoRepurposePipeline`)**: Quản lý vòng đời tác vụ đơn lẻ theo 2 pha với điểm dừng kiểm duyệt ở `80%`.
    - **Hàng đợi (`BatchManager`)**: Tách biệt hàng đợi bóc tách/dịch (`asyncio.Queue`) với hàng đợi render (`asyncio.Lock` `_render_lock`) để không làm nghẽn trình duyệt khi đang xem/sửa video khác.
@@ -82,8 +82,8 @@ d:\DVRT/
 │   ├── config.py               # Resolver đường dẫn bundle (dev/PyInstaller), tự thêm ffmpeg_bin vào PATH, đọc .env
 │   ├── settings_manager.py     # Đọc/ghi %APPDATA%\SubFlowAI\settings.json (atomic glossary merge), chẩn đoán GPU/cuBLAS/NVENC
 │   ├── model_downloader.py     # Quản lý catalog model Whisper, tải chunked có HTTP Range resume & hf-mirror
-│   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue), _render_lock, Batch Cancel & run_options
-│   ├── history_store.py        # Quản lý metadata lịch sử dự án (history.json động, .history_dismissed.json tombstone, tối đa 50 mục)
+│   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue), _render_lock, per-task cancel events & run_options
+│   ├── history_store.py        # Quản lý metadata lịch sử dự án (thread-safe atomic history.json, .history_dismissed.json tombstone, tối đa 50 mục)
 │   ├── workflows/
 │   │   ├── __init__.py
 │   │   └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2), run_options & proc.kill()
@@ -115,11 +115,11 @@ d:\DVRT/
 │       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper, hỗ trợ Escape & dùng chung showToast
 │       ├── ui_dialog.js        # Studio Error/Confirm Modals (phân lớp phím Escape) & hệ thống Toast thống nhất duy nhất (#toastContainer, chống XSS)
 │       └── utils.js            # Parse/serialize SRT, convert sang WebVTT, chuyển màu Hex <-> ASS BGR
-├── tests/                      # Bộ kiểm thử tự động pytest (57 tests cô lập APPDATA & output_dir)
+├── tests/                      # Bộ kiểm thử tự động pytest (73 tests cô lập APPDATA & output_dir)
 │   ├── test_storage_and_batch.py   # 16 tests: SettingsManager, DEFAULT_OUTPUTS_DIR, HistoryStore động, BatchManager.update_task_srt
 │   ├── test_api_and_tasks.py       # 13 tests: /outputs FileResponse, /api/open-folder, WS task_id, API key priority, merge_task ffprobe/cwd
-│   ├── test_translate_v22.py       # 13 tests: Context grouping, proportional split, VI post-processing, Glossary, retranslate_srt
-│   └── test_history_and_runopts.py # 15 tests: History reconcile/interrupted/delete+tombstone, unified/batch cancel, run_options validation
+│   ├── test_translate_v22.py       # 22 tests: Context grouping, empty-cue isolation, proportional split, VI post-processing, single-pass Glossary, byte-budget batching, retranslate_srt
+│   └── test_history_and_runopts.py # 22 tests: History reconcile/interrupted/delete+tombstone, atomic history, per-task batch cancel, run_options validation, Cache-Control
 ├── .agents/
 │   └── skills/                 # 5 skill nội bộ subflow-* + 3 community skills (frontend-design, test-driven-development, systematic-debugging)
 ├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop độc lập
@@ -128,7 +128,7 @@ d:\DVRT/
 │   ├── ARCHITECTURE.md         # Kiến trúc phân lớp 5 tầng & chi tiết module (tài liệu này)
 │   ├── SECURITY_AND_CONFIG.md  # Phân quyền Windows, bảo mật cục bộ & cấu hình môi trường
 │   ├── USER_FLOW_AND_WIREFRAME.md # 6 User Flows & Wireframe các màn hình chính
-│   └── API_REFERENCE.md        # Đặc tả chi tiết 16 REST APIs & WebSocket /ws/process
+│   └── API_REFERENCE.md        # Đặc tả chi tiết 22 REST APIs & WebSocket /ws/process
 ├── .github/ISSUE_TEMPLATE/     # Biểu mẫu bug_report.md & feature_request.md
 ├── AGENTS.md                   # Quy tắc làm việc cốt lõi cho AI coding agents trong repo
 ├── main_desktop.py             # Entrypoint Desktop Native Window (PyWebView EdgeChromium + cổng động)
@@ -185,13 +185,14 @@ stateDiagram-v2
 
 ### 4.2. Công Cụ Dịch Thuật Miễn Phí v2.2, Glossary & Dịch Lại (`backend/tasks/translate_task.py`)
 Engine dịch thuật v2.2 nâng cấp chất lượng bản dịch tự nhiên trong khi bảo toàn **100% số thứ tự và mốc thời gian SRT** (`parse_srt_blocks` / `serialize_srt_blocks`):
-1. **Gom Ngữ Cảnh Câu (`group_cues_by_context`)**:
+1. **Gom Ngữ Cảnh Câu (`group_cues_by_context`) & Cô Lập Cue Rỗng**:
    - Trước khi dịch, gom các cue liền kề bị Whisper cắt mảnh dựa trên dấu kết thúc câu (`。`, `！`, `？`, `!`, `?`, `；`, `;`, `…`), khoảng nghỉ giữa hai cue (`<= 0.8s`), giới hạn tối đa `4` cue và `120` ký tự mỗi nhóm.
+   - Các cue rỗng hoặc chỉ chứa dấu câu được cô lập thành nhóm đơn 1-cue riêng biệt (empty-cue isolation) để tránh chiếm từ dịch của các câu liền kề.
 2. **Bảo Vệ Thuật Ngữ (Glossary — `settings.translation.glossary`)**:
    - Người dùng cấu hình từ điển `{ "từ_gốc": "từ_đích" }` tại Settings Tab 4 (`#settingTransGlossary`, thay thế nguyên tử trong `SettingsManager._deep_merge`).
-   - Thay thế từ khóa theo thứ tự dài nhất trước bằng placeholder `ZXGLOSS{n}XZ`, sau khi dịch khôi phục lại không phân biệt hoa thường (kèm fallback phía đích).
-3. **Bracket-Tagged Batching, Tách Tỷ Lệ & Fallback 3 Tầng**:
-   - Gửi các nhóm câu qua `clients5.google.com/translate_a/t?client=dict-chrome-ex` với thẻ `[idx]`.
+   - Sử dụng biểu thức chính quy một lượt (single-pass regex masking, dài nhất trước, kèm ranh giới từ `\b` cho khóa ASCII) để thay thế bằng placeholder `ZXGLOSS{n}XZ` chỉ trên nội dung văn bản của cue (tránh tự va chạm placeholder và không làm hỏng mốc thời gian SRT), sau đó khôi phục một lượt không phân biệt hoa thường.
+3. **Bracket-Tagged Batching (HTTP GET Byte-Budget), Tách Tỷ Lệ & Fallback 3 Tầng**:
+   - Gửi các nhóm câu qua `clients5.google.com/translate_a/t?client=dict-chrome-ex` với thẻ `[idx]`, tự động chia batch theo ngân sách byte URL (HTTP GET byte-budget batching) để tránh vượt giới hạn độ dài URI (HTTP 414).
    - `split_translation_to_cues()` tách bản dịch của nhóm về đúng từng cue gốc theo tỷ lệ độ dài văn bản nguồn, ưu tiên ngắt tại dấu mệnh đề; nếu số từ `<` số cue hoặc còn cue rỗng/sót chữ Hán (`has_cjk()`), tự động fallback sang dịch đơn lẻ từng cue qua `translate_single_google()` 3 tầng (`clients5.google.com` $\rightarrow$ `googleapis GTX` $\rightarrow$ `MyMemoryTranslator`).
 4. **Hậu Xử Lý Tiếng Việt (`postprocess_vietnamese_subtitle`)**:
    - Chuyển dấu câu CJK sang Latin tương đương, chuẩn hóa khoảng trắng (bảo toàn số thập phân, mốc giờ, dấu `...`), dọn dấu câu/ngoặc thừa và chỉ viết hoa đầu câu khi là đầu nhóm (`is_group_start`).
@@ -234,6 +235,7 @@ Engine dịch thuật v2.2 nâng cấp chất lượng bản dịch tự nhiên 
 
 ### 4.7. Thực Thi Ngầm, Hủy Tức Thì Hợp Nhất, Per-Run Overrides & Studio Dialogs
 - **Zero CMD Popup**: Mọi lời gọi `ffmpeg.exe`, `ffprobe.exe`, `nvidia-smi`, hay PowerShell Browse Folder trên Windows đều gắn cờ `subprocess.CREATE_NO_WINDOW`.
-- **Unified Instant Cancel (Single + Batch)**: Frontend gửi `{"action": "CANCEL"}` qua WebSocket và/hoặc `POST /api/pipeline/cancel` (hoặc `POST /api/batch/task/{task_id}/cancel`). Backend đặt cờ hủy, gọi `proc.kill()` với FFmpeg đang chạy và giữ nguyên trạng thái `"cancelled"` trong cả hàng đợi lẫn `history.json`.
+- **Unified Instant Cancel (Single + Batch)**: Frontend gửi `{"action": "CANCEL"}` qua WebSocket và/hoặc `POST /api/pipeline/cancel` (hoặc `POST /api/batch/task/{task_id}/cancel`). `BatchManager` quản lý sự kiện hủy riêng cho từng tác vụ (per-task cancel events `_cancel_events`), gọi `proc.kill()` với FFmpeg đang chạy và giữ nguyên trạng thái `"cancelled"` trong cả hàng đợi lẫn `history.json` (được ghi nguyên tử và bảo vệ bởi lock đa luồng).
+- **Chống Cache Tài Nguyên Frontend**: Middleware trên `backend/app.py` gắn `Cache-Control: no-cache` cho `/js/` và `/css/` để bảo đảm các ES module luôn được cập nhật đồng bộ khi nâng cấp bản Desktop.
 - **Per-Run Overrides (`run_options`)**: Quick Run Bar ở Single và Batch gửi `run_options` (`whisper_model`, `language`, `translation_engine`) kèm theo tác vụ mà không ghi đè `settings.json`.
 - **Studio Dialogs (`frontend/js/ui_dialog.js`)**: Thay thế `alert`/`confirm` mặc định của trình duyệt bằng `StudioErrorModal` (kèm hộp gợi ý khắc phục và traceback đóng mở được), `StudioConfirmModal` (hỗ trợ `showConfirmWithOption` có checkbox tùy chọn như xóa thư mục trên ổ đĩa), và hệ thống Toast nổi tại góc trên bên phải (`#toastContainer`, `top-4 right-4`) hỗ trợ 4 mức `'info' | 'success' | 'warning' | 'error'`.

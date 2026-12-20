@@ -105,7 +105,7 @@ Hủy một tác vụ đang ở trạng thái `pending`, `processing` hoặc `re
     "status": "success",
     "task_id": "task_1a2b3c4d",
     "cancelled": true,
-    "message": "Đã hủy tác vụ trong hàng đợi."
+    "message": "Đã hủy tác vụ hàng loạt theo yêu cầu."
   }
   ```
 
@@ -281,10 +281,10 @@ Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` đ�
 
 ### 1.9b. Xóa Dự Án Khỏi Lịch Sử (Delete History Item)
 Xóa một dự án khỏi `history.json`, hỗ trợ tùy chọn xóa luôn thư mục video & phụ đề trên ổ đĩa.
-- **Bảo vệ an toàn**: Xác thực `task_id` chống path traversal bằng `Path.is_relative_to()` (trả `400 Bad Request` nếu không an toàn, `404 Not Found` nếu không tồn tại).
+- **Bảo vệ an toàn**: Kiểm tra chặt chẽ `task_id` theo biểu thức chính quy `^task_[A-Za-z0-9_-]+$`, xác thực chống path traversal bằng `Path.is_relative_to()` và kiểm tra `task_dir.is_dir()` trước khi xóa (trả `400 Bad Request` nếu `task_id` không hợp lệ, `404 Not Found` nếu không tồn tại, và `409 Conflict` nếu gặp `PermissionError` do tệp đang bị khóa trên Windows sau khi thử lại).
 - Nếu tác vụ đang chạy, hệ thống tự động hủy tác vụ trước khi xóa.
 - Khi `delete_files=false`: ghi `task_id` vào tệp tombstone `outputs_dir/.history_dismissed.json` để cơ chế auto-discovery không khôi phục lại mục đã xóa.
-- Khi `delete_files=true`: xóa an toàn thư mục tác vụ trên ổ đĩa qua `shutil.rmtree()`.
+- Khi `delete_files=true`: xóa an toàn thư mục tác vụ trên ổ đĩa qua `shutil.rmtree()` (có retry ngắn cho Windows).
 
 - **URL**: `/api/history/{task_id}`
 - **Phương thức**: `DELETE`
@@ -293,9 +293,9 @@ Xóa một dự án khỏi `history.json`, hỗ trợ tùy chọn xóa luôn th�
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
-    "status": "success",
+    "status": "deleted",
     "task_id": "task_1a2b3c4d",
-    "deleted_files": true,
+    "delete_files": true,
     "message": "Đã xóa dự án khỏi lịch sử."
   }
   ```
@@ -363,7 +363,8 @@ Truy vấn toàn bộ cấu hình hiện tại kết hợp kết quả tự đ�
       "has_nvenc": true,
       "resolved_device": "cuda",
       "resolved_encoder": "h264_nvenc",
-      "installed_models": ["base"]
+      "installed_models": ["base"],
+      "has_openai_key": false
     }
   }
   ```
@@ -500,7 +501,7 @@ Dịch lại toàn bộ kịch bản (`mode="all"`) hoặc các câu cụ thể 
     }
   }
   ```
-  *(Các trường `cue_indices`, `current_srt`, `engine`, `glossary` là tùy chọn).*
+  *(Lưu ý: `cue_indices` là **bắt buộc** và phải là danh sách số nguyên 1-based không rỗng (`int >= 1`) khi `mode="cues"`; các trường `current_srt`, `engine`, `glossary` là tùy chọn).*
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
@@ -511,9 +512,12 @@ Dịch lại toàn bộ kịch bản (`mode="all"`) hoặc các câu cụ thể 
     "srt_content": "1\n00:00:00,000 --> 00:00:01,200\n...",
     "cjk_remaining": 0,
     "total_cues": 42,
-    "message": "Đã dịch lại thành công 2 câu phụ đề."
+    "engine_used": "google_gtx",
+    "fallback_used": false,
+    "message": "Đã dịch lại 2/42 câu phụ đề thành công."
   }
   ```
+  *(Trong đó `engine_used` cho biết engine thực tế được sử dụng (`"google_gtx"` hoặc `"openai"`), `fallback_used` là `true` nếu yêu cầu `openai` nhưng thiếu API Key nên tự chuyển về `google_gtx`; mẫu `message` theo định dạng `"Đã dịch lại {n}/{total} câu phụ đề thành công."`).*
 
 ---
 
@@ -526,6 +530,7 @@ Phục vụ các tệp video/phụ đề trong thư mục xuất (`video_goc.mp4
   - Đọc đường dẫn gốc động từ `settings_manager.get_output_dir()`, phản ánh ngay lập tức khi người dùng thay đổi `output_dir` trong phiên chạy mà không cần khởi động lại server.
   - Hỗ trợ `HTTP Range` (`206 Partial Content`) cho trình phát video `<video>` tua mượt.
   - Xác thực chống path traversal bằng `Path.is_relative_to()`: trả `403 Forbidden` nếu đường dẫn vượt ra ngoài thư mục xuất, và `404 Not Found` nếu tệp không tồn tại.
+- **Lưu ý Cache tài nguyên Frontend (`/js/` & `/css/`)**: Middleware của `backend/app.py` tự động gắn header `Cache-Control: no-cache` cho mọi phản hồi dưới `/js/` và `/css/` nhằm tránh trình duyệt/WebView2 giữ bản cache cũ của các ES module khi cập nhật phiên bản Desktop.
 
 ---
 

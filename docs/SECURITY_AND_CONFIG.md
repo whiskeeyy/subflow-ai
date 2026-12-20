@@ -40,8 +40,10 @@ Tài liệu này quy định mô hình phân quyền trên máy tính cục bộ
   - `GET /api/open-folder`: `backend/app.py` chuẩn hóa `Path(path).resolve()` và xác thực `target.is_relative_to(base_outputs)` (với `base_outputs = settings_manager.get_output_dir().resolve()`) trước khi gọi `os.startfile()` / `open` / `xdg-open`.
   - `GET /outputs/{task_id}/{file_path:path}`: xác thực đường dẫn tệp sau khi `resolve()` phải nằm trong thư mục `output_dir` hiện hành bằng `is_relative_to()` (trả `403 Forbidden` nếu phát hiện path traversal, `404 Not Found` nếu tệp không tồn tại).
   - `BatchManager.update_task_srt()`: kiểm tra `task_dir.is_relative_to(outputs_root)` và `task_dir != outputs_root` để chặn `task_id` rỗng hoặc chứa ký tự leo thư mục (`..`).
-  - `DELETE /api/history/{task_id}?delete_files=true|false`: xác thực `task_id` và đường dẫn thư mục tác vụ bằng `Path.is_relative_to()` trước khi xóa qua `shutil.rmtree()` (trả `400 Bad Request` nếu không an toàn); khi `delete_files=false` chỉ ghi `task_id` vào tệp tombstone `outputs_dir/.history_dismissed.json`.
+  - `DELETE /api/history/{task_id}?delete_files=true|false`: kiểm tra chặt chẽ `task_id` khớp biểu thức chính quy `^task_[A-Za-z0-9_-]+$`, xác thực đường dẫn thư mục tác vụ bằng `Path.is_relative_to()` và `task_dir.is_dir()` trước khi xóa qua `shutil.rmtree()` (trả `400 Bad Request` nếu không an toàn, `409 Conflict` nếu tệp đang bị khóa trên Windows); khi `delete_files=false` chỉ ghi `task_id` vào tệp tombstone `outputs_dir/.history_dismissed.json`.
   - `POST /api/batch/upload` (`run_options`): kiểm tra định dạng JSON và whitelist giá trị hợp lệ (`whisper_model`, `language`, `translation_engine`), trả `400 Bad Request` nếu dữ liệu không hợp lệ.
+- **Kiểm soát Cache Tài Nguyên Desktop (`/js/` & `/css/`)**:
+  - Middleware trong `backend/app.py` tự động gắn header `Cache-Control: no-cache` cho mọi tệp dưới `/js/` và `/css/` nhằm ngăn WebView2/trình duyệt tải lẫn ES module cũ từ bộ nhớ đệm sau khi nâng cấp phiên bản ứng dụng.
 - **Thực thi Subprocess không qua Shell (`shell=False`)**:
   - Toàn bộ tiến trình con (`ffmpeg`, `ffprobe`, `nvidia-smi`, `powershell.exe` hộp thoại chọn thư mục) được gọi bằng mảng đối số `list[str]` (không nối chuỗi shell) kèm cờ `subprocess.CREATE_NO_WINDOW` trên Windows.
 - **Ghi tệp cấu hình nguyên tử (Atomic Write)**:
@@ -49,7 +51,8 @@ Tài liệu này quy định mô hình phân quyền trên máy tính cục bộ
 
 ### 2.3. Trạng Thái Gia Cố Bảo Mật (`v2.2`)
 - **Đã hoàn tất**:
-  - Chặn path traversal bằng `Path.is_relative_to()` trên `/api/open-folder`, `/outputs/{task_id}/{file_path:path}`, `BatchManager.update_task_srt()`, và `DELETE /api/history/{task_id}` (kèm tombstone `.history_dismissed.json`).
+  - Chặn path traversal bằng `Path.is_relative_to()` trên `/api/open-folder`, `/outputs/{task_id}/{file_path:path}`, `BatchManager.update_task_srt()`, và bảo vệ chặt chẽ `DELETE /api/history/{task_id}` bằng `^task_[A-Za-z0-9_-]+$` + `is_dir()` (kèm tombstone `.history_dismissed.json` và `409 Conflict` khi khóa tệp Windows).
+  - Bổ sung middleware `Cache-Control: no-cache` cho `/js/` và `/css/` để tránh lỗi lệch phiên bản ES module khi nâng cấp Desktop.
   - Kiểm tra chặt chẽ `run_options` đầu vào trên `/api/batch/upload` và `/ws/process` (chỉ áp dụng per-run, không ghi đè `settings.json`).
   - Tách `DEFAULT_OUTPUTS_DIR` sang `%USERPROFILE%\Videos\SubFlowAI` (có fallback khi `OSError`) và bảo toàn dữ liệu người dùng khi gỡ cài đặt trong `installer.iss`.
   - Ưu tiên `settings.translation.api_key` (đã `.strip()`) hơn `OPENAI_API_KEY` trong `.env`.
