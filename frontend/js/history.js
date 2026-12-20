@@ -1,5 +1,62 @@
-// frontend/js/history.js
-// Project History Drawer - slides from the right
+// frontend/js/history.js — Project History Slide-Over Drawer (XSS-Safe Studio UI)
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createSvgIcon(paths, { strokeWidth = '1.75', viewBox = '0 0 24 24' } = {}) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', strokeWidth);
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('aria-hidden', 'true');
+
+  paths.forEach(item => {
+    const el = document.createElementNS(SVG_NS, item.tag || 'path');
+    Object.entries(item.attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    svg.appendChild(el);
+  });
+  return svg;
+}
+
+function createEmptyBox(titleText, descText = '', iconPaths = null) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sf-drawer-empty';
+
+  if (iconPaths) {
+    const iconBox = document.createElement('div');
+    iconBox.className = 'sf-drawer-empty-icon';
+    iconBox.setAttribute('aria-hidden', 'true');
+    iconBox.appendChild(createSvgIcon(iconPaths));
+    wrap.appendChild(iconBox);
+  }
+
+  const title = document.createElement('div');
+  title.className = 'sf-drawer-empty-title';
+  title.textContent = titleText;
+  wrap.appendChild(title);
+
+  if (descText) {
+    const desc = document.createElement('div');
+    desc.className = 'sf-drawer-empty-desc';
+    desc.textContent = descText;
+    wrap.appendChild(desc);
+  }
+
+  return wrap;
+}
+
+const ARCHIVE_ICON_PATHS = [
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M3.75 7.5h16.5v11.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5V7.5z' } },
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M2.75 4.5h18.5v3H2.75v-3zM9.75 12h4.5' } }
+];
+
+const PLAY_ICON_PATHS = [
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M8 5.75L18 12 8 18.25V5.75z' } }
+];
+
+const EDIT_ICON_PATHS = [
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M16.862 3.487a2.1 2.1 0 112.97 2.97L7.5 18.79l-4 1 1-4L16.862 3.487z' } }
+];
 
 export function initHistoryDrawer() {
   const drawer = document.getElementById('historyDrawer');
@@ -11,113 +68,240 @@ export function initHistoryDrawer() {
 
   let allItems = [];
 
+  function isDrawerOpen() {
+    return Boolean(drawer?.classList.contains('open'));
+  }
+
   function openDrawer() {
+    if (!drawer || !overlay) return;
     drawer.classList.add('open');
     overlay.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    overlay.setAttribute('aria-hidden', 'false');
+    btnToggle?.setAttribute('aria-expanded', 'true');
+    btnToggle?.classList.add('is-active');
     loadHistory();
+    requestAnimationFrame(() => {
+      historySearch?.focus();
+    });
   }
 
-  function closeDrawer() {
+  function closeDrawer({ restoreFocus = false } = {}) {
+    if (!drawer || !overlay) return;
     drawer.classList.remove('open');
     overlay.classList.remove('open');
-  }
-
-  btnToggle?.addEventListener('click', openDrawer);
-  btnClose?.addEventListener('click', closeDrawer);
-  overlay?.addEventListener('click', closeDrawer);
-
-  historySearch?.addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase();
-    renderHistoryItems(q ? allItems.filter(i => i.filename.toLowerCase().includes(q)) : allItems);
-  });
-
-  async function loadHistory() {
-    historyList.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs">Đang tải lịch sử...</div>`;
-    try {
-      const res = await fetch('/api/history');
-      if (!res.ok) throw new Error('Failed to load history');
-      allItems = await res.json();
-      renderHistoryItems(allItems);
-    } catch (e) {
-      historyList.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs">Không có lịch sử dự án</div>`;
+    drawer.setAttribute('aria-hidden', 'true');
+    overlay.setAttribute('aria-hidden', 'true');
+    btnToggle?.setAttribute('aria-expanded', 'false');
+    btnToggle?.classList.remove('is-active');
+    if (restoreFocus) {
+      btnToggle?.focus();
     }
   }
 
-  function renderHistoryItems(items) {
+  btnToggle?.addEventListener('click', () => {
+    if (isDrawerOpen()) {
+      closeDrawer({ restoreFocus: false });
+    } else {
+      openDrawer();
+    }
+  });
+  btnClose?.addEventListener('click', () => closeDrawer({ restoreFocus: true }));
+  overlay?.addEventListener('click', () => closeDrawer({ restoreFocus: false }));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isDrawerOpen()) {
+      e.preventDefault();
+      closeDrawer({ restoreFocus: true });
+    }
+  });
+
+  function applyFilter() {
+    const q = (historySearch?.value || '').trim().toLowerCase();
+    if (!q) {
+      renderHistoryItems(allItems, false);
+      return;
+    }
+    const filtered = allItems.filter(i => String(i.filename || '').toLowerCase().includes(q));
+    renderHistoryItems(filtered, true);
+  }
+
+  historySearch?.addEventListener('input', applyFilter);
+
+  async function loadHistory() {
+    if (!historyList) return;
+    const loadingEl = document.createElement('div');
+    loadingEl.className = 'sf-drawer-state';
+    loadingEl.textContent = 'Đang tải lịch sử...';
+    historyList.replaceChildren(loadingEl);
+
+    try {
+      const res = await fetch('/api/history');
+      if (!res.ok) throw new Error('Failed to load history');
+      const data = await res.json();
+      allItems = Array.isArray(data) ? data : [];
+      applyFilter();
+    } catch (e) {
+      historyList.replaceChildren(createEmptyBox('Không thể tải lịch sử dự án'));
+    }
+  }
+
+  function renderHistoryItems(items, isFiltered = false) {
+    if (!historyList) return;
+    historyList.replaceChildren();
+
     if (!items.length) {
-      historyList.innerHTML = `<div class="text-center py-12 text-slate-500 text-xs space-y-2">
-        <div class="text-2xl">📭</div>
-        <div>Chưa có dự án nào</div>
-      </div>`;
+      if (isFiltered && allItems.length > 0) {
+        historyList.appendChild(createEmptyBox('Không tìm thấy dự án phù hợp'));
+      } else {
+        historyList.appendChild(
+          createEmptyBox(
+            'Chưa có dự án nào',
+            'Các video đã xử lý sẽ tự động hiển thị tại đây.',
+            ARCHIVE_ICON_PATHS
+          )
+        );
+      }
       return;
     }
 
     // Group by date
-    const grouped = {};
+    const grouped = new Map();
     items.forEach(item => {
-      const date = item.date || 'Hôm nay';
-      if (!grouped[date]) grouped[date] = [];
-      grouped[date].push(item);
+      const date = String(item.date || 'Hôm nay');
+      if (!grouped.has(date)) grouped.set(date, []);
+      grouped.get(date).push(item);
     });
 
-    historyList.innerHTML = '';
-    for (const [date, dateItems] of Object.entries(grouped)) {
-      const section = document.createElement('div');
-      section.className = 'space-y-1';
-      section.innerHTML = `<div class="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">${date}</div>`;
+    const fragment = document.createDocumentFragment();
+
+    for (const [date, dateItems] of grouped.entries()) {
+      const groupEl = document.createElement('div');
+      groupEl.className = 'sf-history-group';
+
+      const dateHeader = document.createElement('div');
+      dateHeader.className = 'sf-history-date';
+      dateHeader.textContent = date;
+      groupEl.appendChild(dateHeader);
+
+      const itemsContainer = document.createElement('div');
+      itemsContainer.className = 'sf-history-items';
 
       dateItems.forEach(item => {
-        const el = document.createElement('div');
-        el.className = 'history-item px-3 py-2.5 rounded-lg mx-1 cursor-pointer space-y-1';
-        const statusColor = item.status === 'done' ? 'bg-emerald-500' : item.status === 'processing' ? 'bg-amber-400 animate-pulse' : 'bg-slate-500';
-        const statusLabel = item.status === 'done' ? 'Hoàn thành' : item.status === 'processing' ? 'Đang xử lý' : 'Chờ';
+        const filename = String(item.filename || '');
+        const status = String(item.status || 'pending');
+        const taskId = String(item.task_id || '');
+        const finalVideoUrl = String(item.final_video_url || '');
+        const srtUrl = String(item.srt_url || '');
+        const videoUrl = String(item.video_url || '');
+        const timeStr = String(item.time || '');
 
-        el.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-slate-200 truncate max-w-[200px]" title="${item.filename}">${item.filename}</span>
-            <span class="flex items-center space-x-1 ml-2 shrink-0">
-              <span class="w-1.5 h-1.5 rounded-full ${statusColor}"></span>
-              <span class="text-[10px] text-slate-400">${statusLabel}</span>
-            </span>
-          </div>
-          <div class="flex items-center justify-between text-[10px] text-slate-500">
-            <span>${item.time || ''}</span>
-            <div class="flex items-center space-x-1.5">
-              ${item.status === 'done' ? `
-                <button class="btn-view-history text-[10px] text-indigo-400 hover:text-indigo-300 px-1.5 py-0.5 rounded bg-indigo-500/10 hover:bg-indigo-500/20 transition"
-                  data-task-id="${item.task_id}" data-video-url="${item.final_video_url}">
-                  ▶ Xem lại
-                </button>
-                <button class="btn-edit-history text-[10px] text-amber-400 hover:text-amber-300 px-1.5 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 transition"
-                  data-task-id="${item.task_id}" data-srt-url="${item.srt_url}" data-video-url="${item.video_url}">
-                  ✏ Chỉnh sửa
-                </button>
-              ` : ''}
-            </div>
-          </div>
-        `;
+        const row = document.createElement('div');
+        row.className = 'history-item sf-history-item';
 
-        // View final video
-        el.querySelector('.btn-view-history')?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const videoUrl = e.currentTarget.dataset.videoUrl;
-          closeDrawer();
-          window.dispatchEvent(new CustomEvent('history:view', { detail: { videoUrl, taskId: e.currentTarget.dataset.taskId } }));
-        });
+        // Top line: status dot + filename + time
+        const rowTop = document.createElement('div');
+        rowTop.className = 'sf-history-row-top';
 
-        // Re-open for editing
-        el.querySelector('.btn-edit-history')?.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const { taskId, srtUrl, videoUrl } = e.currentTarget.dataset;
-          closeDrawer();
-          window.dispatchEvent(new CustomEvent('history:edit', { detail: { taskId, srtUrl, videoUrl } }));
-        });
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'sf-history-title-wrap';
 
-        section.appendChild(el);
+        const dot = document.createElement('span');
+        const dotMod = status === 'done'
+          ? 'sf-history-dot--done'
+          : status === 'processing'
+            ? 'sf-history-dot--processing'
+            : 'sf-history-dot--idle';
+        dot.className = `sf-history-dot ${dotMod}`;
+        dot.setAttribute('aria-hidden', 'true');
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'sf-history-name';
+        nameEl.textContent = filename;
+        nameEl.title = filename;
+
+        titleWrap.append(dot, nameEl);
+
+        const timeEl = document.createElement('span');
+        timeEl.className = 'sf-history-time';
+        timeEl.textContent = timeStr;
+
+        rowTop.append(titleWrap, timeEl);
+
+        // Footer line: status label + actions
+        const rowFoot = document.createElement('div');
+        rowFoot.className = 'sf-history-row-foot';
+
+        const statusEl = document.createElement('span');
+        statusEl.className = status === 'processing'
+          ? 'sf-history-status sf-history-status--processing'
+          : 'sf-history-status';
+        statusEl.textContent = status === 'done'
+          ? 'Hoàn thành'
+          : status === 'processing'
+            ? 'Đang xử lý'
+            : 'Chờ xử lý';
+
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'sf-history-actions';
+
+        if (status === 'done') {
+          const btnView = document.createElement('button');
+          btnView.type = 'button';
+          btnView.className = 'btn-view-history sf-hbtn sf-hbtn--accent';
+          btnView.dataset.taskId = taskId;
+          btnView.dataset.videoUrl = finalVideoUrl;
+          btnView.appendChild(createSvgIcon(PLAY_ICON_PATHS, { strokeWidth: '1.85' }));
+          const viewSpan = document.createElement('span');
+          viewSpan.textContent = 'Xem';
+          btnView.appendChild(viewSpan);
+
+          btnView.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const target = e.currentTarget;
+            closeDrawer({ restoreFocus: false });
+            window.dispatchEvent(new CustomEvent('history:view', {
+              detail: { videoUrl: target.dataset.videoUrl, taskId: target.dataset.taskId }
+            }));
+          });
+
+          const btnEdit = document.createElement('button');
+          btnEdit.type = 'button';
+          btnEdit.className = 'btn-edit-history sf-hbtn';
+          btnEdit.dataset.taskId = taskId;
+          btnEdit.dataset.srtUrl = srtUrl;
+          btnEdit.dataset.videoUrl = videoUrl;
+          btnEdit.appendChild(createSvgIcon(EDIT_ICON_PATHS, { strokeWidth: '1.85' }));
+          const editSpan = document.createElement('span');
+          editSpan.textContent = 'Chỉnh sửa';
+          btnEdit.appendChild(editSpan);
+
+          btnEdit.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const target = e.currentTarget;
+            closeDrawer({ restoreFocus: false });
+            window.dispatchEvent(new CustomEvent('history:edit', {
+              detail: {
+                taskId: target.dataset.taskId,
+                srtUrl: target.dataset.srtUrl,
+                videoUrl: target.dataset.videoUrl
+              }
+            }));
+          });
+
+          actionsEl.append(btnView, btnEdit);
+        }
+
+        rowFoot.append(statusEl, actionsEl);
+        row.append(rowTop, rowFoot);
+        itemsContainer.appendChild(row);
       });
 
-      historyList.appendChild(section);
+      groupEl.appendChild(itemsContainer);
+      fragment.appendChild(groupEl);
     }
+
+    historyList.appendChild(fragment);
   }
 
   // Refresh history from outside

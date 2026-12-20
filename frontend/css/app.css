@@ -9,14 +9,15 @@
   right: 0;
   height: 100vh;
   width: 360px;
+  max-width: calc(100vw - 24px);
   background: var(--sf-surface, #181A1F);
   border-left: 1px solid var(--sf-border, #2C303A);
   z-index: var(--sf-z-drawer, 200);
   transform: translateX(100%);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 220ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
   display: flex;
   flex-direction: column;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
 #historyDrawer.open {
@@ -24,22 +25,24 @@
   pointer-events: auto;
 }
 #historyOverlay {
-  display: none;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(9, 10, 12, 0.62);
   z-index: var(--sf-z-drawer-backdrop, 199);
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.3s;
+  transition: opacity 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1)),
+              visibility 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #historyOverlay.open {
-  display: block;
+  visibility: visible;
   opacity: 1;
   pointer-events: auto;
 }
 .history-item {
-  transition: background 0.15s;
+  transition: background-color var(--sf-dur-fast, 140ms) var(--sf-ease, cubic-bezier(0.2, 0, 0, 1)),
+              border-color var(--sf-dur-fast, 140ms) var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 .history-item:hover {
   background: var(--sf-elevated, #21242B);
@@ -47,13 +50,18 @@
 
 /* Settings Modal */
 #settingsModal {
-  transition: opacity 0.25s ease-out;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1)),
+              visibility 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #settingsModal .modal-dialog {
-  transition: transform 0.25s ease-out;
-  transform: scale(0.96);
+  transform: scale(0.97);
+  transition: transform 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #settingsModal.open {
+  visibility: visible;
   opacity: 1;
   pointer-events: auto;
 }
@@ -63,13 +71,18 @@
 
 /* First-Run Wizard Modal */
 #wizardModal {
-  transition: opacity 0.25s ease-out;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1)),
+              visibility 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #wizardModal .wizard-dialog {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  transform: scale(0.95);
+  transform: scale(0.97);
+  transition: transform 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 #wizardModal.open {
+  visibility: visible;
   opacity: 1;
   pointer-events: auto;
 }
@@ -80,9 +93,9 @@
 /* Studio Dialogs & Modals */
 #studioErrorModal,
 #studioConfirmModal {
-  transition: opacity 0.2s ease-out;
+  transition: opacity 180ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }
-#studioErrorModal > div,
-#studioConfirmModal > div {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+#studioErrorModal > .sf-modal-shell,
+#studioConfirmModal > .sf-modal-shell {
+  transition: transform 200ms var(--sf-ease, cubic-bezier(0.2, 0, 0, 1));
 }

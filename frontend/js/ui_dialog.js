@@ -1,8 +1,50 @@
-// frontend/js/ui_dialog.js — Studio Dialog & Toast System
-// Replaces primitive browser alert() with polished Dark-Theme Glassmorphism modals & floating toasts.
+// frontend/js/ui_dialog.js — Studio Dialog & Unified Toast System (XSS-Safe)
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createSvgIcon(paths, { className = '', strokeWidth = '1.85', viewBox = '0 0 24 24' } = {}) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', strokeWidth);
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+
+  paths.forEach(item => {
+    const el = document.createElementNS(SVG_NS, item.tag || 'path');
+    Object.entries(item.attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    svg.appendChild(el);
+  });
+  return svg;
+}
+
+const TOAST_ICONS = {
+  success: [
+    { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M5 13l4 4L19 7' } }
+  ],
+  warning: [
+    { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M12 9v3.5m0 3.5h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z' } }
+  ],
+  error: [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '8.5' } },
+    { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M12 8v4m0 4h.01' } }
+  ],
+  info: [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '8.5' } },
+    { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M12 11v5m0-8h.01' } }
+  ]
+};
+
+const CLOSE_ICON_PATHS = [
+  { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M6 18L18 6M6 6l12 12' } }
+];
+
+let activeErrorKeyHandler = null;
+let activeConfirmKeyHandler = null;
 
 /**
- * Renders a non-blocking toast notification that slides in from top-right and auto-dismisses.
+ * Renders a non-blocking, XSS-safe toast notification from top-right and auto-dismisses.
  * @param {string} message - Toast description
  * @param {'info'|'success'|'warning'|'error'} [type='info'] - Severity category
  * @param {number} [duration=3500] - Duration in milliseconds before fading out
@@ -12,74 +54,63 @@ export function showToast(message, type = 'info', duration = 3500) {
   if (!container) {
     container = document.createElement('div');
     container.id = 'toastContainer';
-    container.className = 'fixed top-4 right-4 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm w-full';
+    container.className = 'sf-toast-stack';
+    container.setAttribute('aria-live', 'polite');
+    container.setAttribute('aria-atomic', 'false');
     document.body.appendChild(container);
   }
 
+  const safeType = Object.prototype.hasOwnProperty.call(TOAST_ICONS, type) ? type : 'info';
+  const safeDuration = Math.max(800, Number(duration) || 3500);
+
   const toast = document.createElement('div');
-  toast.className = 'pointer-events-auto transform translate-x-12 opacity-0 transition-all duration-300 ease-out bg-[#161b22]/95 backdrop-blur-md border border-[#30363d] shadow-2xl rounded-xl p-3.5 flex items-start gap-3 relative overflow-hidden';
+  toast.className = `sf-toast sf-toast--${safeType}`;
+  toast.setAttribute('role', safeType === 'error' ? 'alert' : 'status');
 
-  let iconSvg = '';
-  let accentBorder = 'border-l-4 border-l-indigo-500';
-  let progressBg = 'bg-indigo-500';
+  const icon = createSvgIcon(TOAST_ICONS[safeType], { className: 'sf-toast-icon' });
 
-  if (type === 'success') {
-    accentBorder = 'border-l-4 border-l-emerald-500';
-    progressBg = 'bg-emerald-500';
-    iconSvg = `<svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
-  } else if (type === 'warning') {
-    accentBorder = 'border-l-4 border-l-amber-500';
-    progressBg = 'bg-amber-500';
-    iconSvg = `<svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
-  } else if (type === 'error') {
-    accentBorder = 'border-l-4 border-l-rose-500';
-    progressBg = 'bg-rose-500';
-    iconSvg = `<svg class="w-4 h-4 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
-  } else {
-    iconSvg = `<svg class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
-  }
+  const msgEl = document.createElement('p');
+  msgEl.className = 'sf-toast-msg';
+  msgEl.textContent = String(message ?? '');
 
-  toast.classList.add(...accentBorder.split(' '));
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn-close-toast sf-toast-close';
+  closeBtn.setAttribute('aria-label', 'Đóng thông báo');
+  closeBtn.appendChild(createSvgIcon(CLOSE_ICON_PATHS));
 
-  toast.innerHTML = `
-    ${iconSvg}
-    <div class="flex-1 min-w-0 pr-4">
-      <p class="text-xs text-slate-200 font-medium leading-relaxed break-words">${message}</p>
-    </div>
-    <button type="button" class="btn-close-toast text-slate-500 hover:text-slate-300 p-0.5 rounded transition">
-      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-    </button>
-    <div class="toast-progress absolute bottom-0 left-0 h-0.5 ${progressBg} w-full transition-all linear" style="transition-duration: ${duration}ms;"></div>
-  `;
+  const progressBar = document.createElement('div');
+  progressBar.className = 'toast-progress sf-toast-progress';
+  progressBar.style.transitionDuration = `${safeDuration}ms`;
 
+  toast.append(icon, msgEl, closeBtn, progressBar);
   container.appendChild(toast);
 
-  // Trigger smooth enter transition
   requestAnimationFrame(() => {
-    toast.classList.remove('translate-x-12', 'opacity-0');
-    toast.classList.add('translate-x-0', 'opacity-100');
-    const pBar = toast.querySelector('.toast-progress');
-    if (pBar) {
-      setTimeout(() => { pBar.style.width = '0%'; }, 10);
-    }
+    toast.classList.add('is-visible');
+    requestAnimationFrame(() => {
+      progressBar.style.width = '0%';
+    });
   });
 
-  let dismissTimer = setTimeout(dismiss, duration);
+  let dismissed = false;
+  const dismissTimer = setTimeout(dismiss, safeDuration);
 
   function dismiss() {
+    if (dismissed) return;
+    dismissed = true;
     clearTimeout(dismissTimer);
-    toast.classList.remove('translate-x-0', 'opacity-100');
-    toast.classList.add('translate-x-12', 'opacity-0');
+    toast.classList.remove('is-visible');
     setTimeout(() => {
       if (toast.parentElement) toast.parentElement.removeChild(toast);
-    }, 300);
+    }, 240);
   }
 
-  toast.querySelector('.btn-close-toast')?.addEventListener('click', dismiss);
+  closeBtn.addEventListener('click', dismiss);
 }
 
 /**
- * Displays a high-fidelity Studio Error Modal with category, actionable advice, and technical traceback.
+ * Displays the Studio Error Modal with category, actionable advice, and technical traceback.
  * @param {Object} options
  * @param {string} options.title - Short informative title
  * @param {string} options.message - User-friendly error message
@@ -89,10 +120,15 @@ export function showToast(message, type = 'info', duration = 3500) {
  * @param {Function} [options.onAction] - Callback when primary button is clicked
  */
 export function showErrorModal({ title, message, suggestion, details, actionText, onAction }) {
-  let modal = document.getElementById('studioErrorModal');
+  const modal = document.getElementById('studioErrorModal');
   if (!modal) {
     console.error('studioErrorModal element not found in DOM');
     return;
+  }
+
+  if (activeErrorKeyHandler) {
+    document.removeEventListener('keydown', activeErrorKeyHandler, true);
+    activeErrorKeyHandler = null;
   }
 
   const titleEl = document.getElementById('studioErrorTitle');
@@ -103,27 +139,40 @@ export function showErrorModal({ title, message, suggestion, details, actionText
   const detailsText = document.getElementById('studioErrorDetailsText');
   const btnAction = document.getElementById('studioErrorBtnAction');
   const btnClose = document.getElementById('studioErrorBtnClose');
+  const btnDismiss = document.getElementById('studioErrorBtnDismiss');
   const btnCopy = document.getElementById('studioErrorBtnCopy');
 
-  if (titleEl) titleEl.textContent = title || 'Đã xảy ra sự cố';
-  if (messageEl) messageEl.textContent = message || 'Không thể hoàn tất tác vụ.';
+  if (titleEl) titleEl.textContent = String(title || 'Đã xảy ra sự cố');
+  if (messageEl) messageEl.textContent = String(message || 'Không thể hoàn tất tác vụ.');
 
   if (suggestion && suggestionContainer && suggestionText) {
-    suggestionText.textContent = suggestion;
+    suggestionText.textContent = String(suggestion);
     suggestionContainer.classList.remove('hidden');
   } else if (suggestionContainer) {
     suggestionContainer.classList.add('hidden');
   }
 
   if (details && detailsContainer && detailsText) {
-    detailsText.textContent = details;
+    detailsText.textContent = String(details);
     detailsContainer.classList.remove('hidden');
   } else if (detailsContainer) {
     detailsContainer.classList.add('hidden');
   }
 
+  function closeErrorModal() {
+    modal.classList.add('hidden');
+    if (btnClose) btnClose.onclick = null;
+    if (btnDismiss) btnDismiss.onclick = null;
+    if (btnAction) btnAction.onclick = null;
+    modal.onclick = null;
+    if (activeErrorKeyHandler) {
+      document.removeEventListener('keydown', activeErrorKeyHandler, true);
+      activeErrorKeyHandler = null;
+    }
+  }
+
   if (actionText && onAction && btnAction) {
-    btnAction.textContent = actionText;
+    btnAction.textContent = String(actionText);
     btnAction.classList.remove('hidden');
     btnAction.onclick = () => {
       closeErrorModal();
@@ -137,24 +186,35 @@ export function showErrorModal({ title, message, suggestion, details, actionText
   if (btnCopy) {
     btnCopy.onclick = () => {
       const fullLog = `[${title || 'Lỗi SubFlow AI'}]\n${message || ''}\n${suggestion ? 'Gợi ý: ' + suggestion + '\n' : ''}${details ? '\n--- Chi tiết kỹ thuật ---\n' + details : ''}`;
-      navigator.clipboard.writeText(fullLog).then(() => {
-        showToast('Đã sao chép mã lỗi vào bộ nhớ tạm!', 'success', 2000);
-      }).catch(() => {
-        showToast('Không thể sao chép tự động.', 'warning');
-      });
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(fullLog).then(() => {
+          showToast('Đã sao chép mã lỗi vào bộ nhớ tạm!', 'success', 2000);
+        }).catch(() => {
+          showToast('Không thể sao chép tự động.', 'warning');
+        });
+      } else {
+        showToast('Trình duyệt không hỗ trợ sao chép tự động.', 'warning');
+      }
     };
   }
 
-  modal.classList.remove('hidden');
-
-  function closeErrorModal() {
-    modal.classList.add('hidden');
-  }
-
   if (btnClose) btnClose.onclick = closeErrorModal;
+  if (btnDismiss) btnDismiss.onclick = closeErrorModal;
   modal.onclick = (e) => {
     if (e.target === modal) closeErrorModal();
   };
+
+  activeErrorKeyHandler = (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      closeErrorModal();
+    }
+  };
+  document.addEventListener('keydown', activeErrorKeyHandler, true);
+
+  modal.classList.remove('hidden');
 }
 
 /**
@@ -164,41 +224,52 @@ export function showErrorModal({ title, message, suggestion, details, actionText
  * @param {string} options.message - Confirmation description
  * @param {string} [options.confirmText='Đồng ý'] - Confirmation button label
  * @param {string} [options.cancelText='Hủy bỏ'] - Cancel button label
- * @param {boolean} [options.isDanger=false] - Whether primary action is destructive (rose color)
+ * @param {boolean} [options.isDanger=false] - Whether primary action is destructive
  * @returns {Promise<boolean>} Resolves true if confirmed, false if cancelled
  */
 export function showConfirmModal({ title, message, confirmText = 'Đồng ý', cancelText = 'Hủy bỏ', isDanger = false }) {
   return new Promise((resolve) => {
     const modal = document.getElementById('studioConfirmModal');
     if (!modal) {
-      resolve(window.confirm(`${title}\n\n${message}`));
+      console.error('studioConfirmModal element not found in DOM');
+      resolve(false);
       return;
     }
 
+    if (activeConfirmKeyHandler) {
+      document.removeEventListener('keydown', activeConfirmKeyHandler, true);
+      activeConfirmKeyHandler = null;
+    }
+
+    const shell = modal.querySelector('.sf-dialog-shell--warn');
+    const icon = modal.querySelector('.sf-modal-icon--warn');
     const titleEl = document.getElementById('studioConfirmTitle');
     const msgEl = document.getElementById('studioConfirmMessage');
     const btnConfirm = document.getElementById('studioConfirmBtnYes');
     const btnCancel = document.getElementById('studioConfirmBtnNo');
 
-    if (titleEl) titleEl.textContent = title;
-    if (msgEl) msgEl.textContent = message;
+    if (shell) shell.classList.toggle('is-danger', Boolean(isDanger));
+    if (icon) icon.classList.toggle('is-danger', Boolean(isDanger));
+    if (titleEl) titleEl.textContent = String(title || 'Xác nhận');
+    if (msgEl) msgEl.textContent = String(message || '');
     if (btnConfirm) {
-      btnConfirm.textContent = confirmText;
-      if (isDanger) {
-        btnConfirm.className = 'px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-xl transition shadow-lg shadow-rose-900/20';
-      } else {
-        btnConfirm.className = 'px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition shadow-lg shadow-indigo-900/20';
-      }
+      btnConfirm.textContent = String(confirmText || 'Đồng ý');
+      btnConfirm.className = isDanger ? 'sf-btn-danger sf-btn-sm' : 'sf-btn-primary sf-btn-sm';
     }
-    if (btnCancel) btnCancel.textContent = cancelText;
+    if (btnCancel) btnCancel.textContent = String(cancelText || 'Hủy bỏ');
 
-    modal.classList.remove('hidden');
-
+    let settled = false;
     function cleanup(result) {
+      if (settled) return;
+      settled = true;
       modal.classList.add('hidden');
       if (btnConfirm) btnConfirm.onclick = null;
       if (btnCancel) btnCancel.onclick = null;
       modal.onclick = null;
+      if (activeConfirmKeyHandler) {
+        document.removeEventListener('keydown', activeConfirmKeyHandler, true);
+        activeConfirmKeyHandler = null;
+      }
       resolve(result);
     }
 
@@ -207,5 +278,17 @@ export function showConfirmModal({ title, message, confirmText = 'Đồng ý', c
     modal.onclick = (e) => {
       if (e.target === modal) cleanup(false);
     };
+
+    activeConfirmKeyHandler = (e) => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        cleanup(false);
+      }
+    };
+    document.addEventListener('keydown', activeConfirmKeyHandler, true);
+
+    modal.classList.remove('hidden');
   });
 }

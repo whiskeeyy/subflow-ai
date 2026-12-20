@@ -185,51 +185,67 @@ flowchart LR
 ### 2.3. Workspace Hàng Đợi (Batch Tab) & Ngăn Kéo Lịch Sử (History Drawer)
 
 ```text
-+--- TAB HANG DOI (BATCH WORKFLOW) ---------------------------+  +--- HISTORY DRAWER (Truot phai) ---+
-| 1. THEM NHIEU VIDEO VAO HANG DOI XU LY AI                   |  | Thu vien du an               [ X ] |
-| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  +------------------------------------+
-| |  Keo tha 5-20 video MP4 vao day (hoac nhap de chon)     | |  | [Q Tim kiem du an...             ] |
-| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  +------------------------------------+
-|                                                             |  | HOM NAY                            |
-| DANH SACH VIDEO TRONG HANG DOI  [Nhung hang loat (1 san sang)] | > video_douyin_01.mp4      14:32  |
-| +---------------------------------------------------------+ |  |   [xem lai] [Chinh sua]            |
-| | video_01.mp4 | Cho duyet kich ban (80%) | [Duyet / Sua] | |  | > review_sanpham.mp4       11:05  |
-| +---------------------------------------------------------+ |  |   [xem lai] [Chinh sua]            |
-| | video_02.mp4 | Dang nhung phu de (88%)  | [Dang render] | |  |                                    |
-| +---------------------------------------------------------+ |  | HOM QUA                            |
-| | video_03.mp4 | Hoan thanh 100%          | [Xem] [Tai]   | |  | > clip_ngan_03.mp4         20:14  |
-| +---------------------------------------------------------+ |  |   [xem lai] [Chinh sua]            |
-+-------------------------------------------------------------+  +------------------------------------+
++--- TAB HANG DOI (BATCH WORKFLOW) ---------------------------+  +--- HISTORY DRAWER (360px) --------+
+| [Layers] Nhap nhieu video vao hang doi      MP4 / MOV / MKV |  | Thu vien du an               [ X ]  |
+| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  +-------------------------------------+
+| |     Keo tha nhieu tep video vao day hoac nhap de chon   | |  | [Q] Tim kiem du an...               |
+| | Tu dong boc tach va dich tuan tu; duyet tung video...   | |  +-------------------------------------+
+| + - - - - - - - - - - - - - - - - - - - - - - - - - - - - + |  | Hom nay                             |
+|                                                             |  | (o) video_douyin_01.mp4       14:32 |
+| [Queue] Danh sach hang doi [3 video]                        |  |     [Xem] [Chinh sua]               |
+|                              [ Nhung hang loat (1 san sang) ]  | (o) review_sanpham.mp4        11:05 |
+| +=========================================================+ |  |     [Xem] [Chinh sua]               |
+| || video_01.mp4 | Cho duyet | Dang bien tap | [Duyet phu de] | |                                     |
+| +=========================================================+ |  | Hom qua                             |
+| | video_02.mp4  | Dang nhung (63%)  [========....]        | |  | (o) clip_ngan_03.mp4          20:14 |
+| +---------------------------------------------------------+ |  |     [Xem] [Chinh sua]               |
+| | video_03.mp4  | Hoan tat 100%     [Xem] [Tai] [Sua]     | |  +-------------------------------------+
++-------------------------------------------------------------+  | SubFlow AI — Toi da 50 du an gan nhat|
+                                                                 +-------------------------------------+
 ```
 
-### 2.4. Trung Tâm Cài Đặt 6 Tabs (`#settingsModal`) & First-Run Wizard (`#wizardModal`)
+> **Ghi chú Workspace Hàng Đợi & Ngăn Kéo Lịch Sử**:
+> - **Batch Multi-File Ingest & Queue** (`#batchWorkflowSection`, `#batchDropzone`, `#batchSection`, `#batchQueueList`): Dropzone hỗ trợ kéo-thả (`.is-dragover`) và bàn phím (`Enter`/`Space`). Bảng `#batchSection` luôn hiển thị (kèm trạng thái trống khi 0 video), badge đếm dạng `tabular-nums`, nút chính `#btnBatchRenderAll` màu Playhead Teal tự bật/tắt theo số video sẵn sàng. Mỗi hàng hiển thị nhãn trạng thái (`pending`, `processing`, `waiting_review`, `rendering`, `done`, `error`), thanh tiến độ phẳng Playhead Teal, và rail trái Playhead Teal (`.is-editing` + `"Đang biên tập"`) khi video đang mở trong Subtitle Editor.
+> - **Project History Drawer** (`#historyOverlay`, `#historyDrawer`, `#historySearch`, `#historyList`): Ngăn kéo trượt phải rộng `360px` (`role="dialog" aria-modal="true"`), hỗ trợ đóng bằng phím `Escape`, click nền scrim hoặc nút đóng kèm đồng bộ focus. Hỗ trợ tìm kiếm trực tiếp, nhóm theo ngày (`Hôm nay`, `Hôm qua`, ...), nút `Xem`/`Chỉnh sửa` và chân trang `"SubFlow AI — Tối đa 50 dự án gần nhất"`.
+> - **An toàn DOM/XSS & `fetch()`**: Toàn bộ hàng đợi (`batch.js`) và danh sách lịch sử (`history.js`) được dựng thuần bằng `document.createElement` + `textContent`/`.title`/`.dataset` (không nội suy `innerHTML`), `sanitizeUrl()` chặn liên kết không an toàn, và các yêu cầu `fetch()` kiểm tra `res.ok` để báo lỗi qua `#studioErrorModal`.
+
+### 2.4. Trung Tâm Cài Đặt 6 Tabs (`#settingsModal`), Onboarding Wizard (`#wizardModal`) & Studio Dialogs
 
 ```text
-+--- SETTINGS CENTER MODAL -------------------------------------------------------------------------+
-| [Gear] Cai Dat He Thong • Settings Center                                                    [X]  |
++--- SETTINGS CENTER MODAL (Broadcast Charcoal, max-w 820px) ---------------------------------------+
+| [Gear] Cai dat he thong                                                                      [X]  |
 +-------------------+-------------------------------------------------------------------------------+
-| [>] Luu tru       | THUMUC XUAT VIDEO & PHU DE MAC DINH                                           |
-| [ ] Mo hinh AI    | [ D:\DVRT\outputs                               ] [Thay doi...] [-> Mo]       |
-| [ ] Phan cung     | ----------------------------------------------------------------------------- |
-| [ ] Dich thuat    | TU DONG DON DEP DUNG LUONG                                                    |
-| [ ] Phu de md     | [x] Tu dong xoa file am thanh tach tam (.mp3) sau khi boc text                |
-| [ ] He thong      |                                                                               |
-|                   | (Cac tab khac: Danh sach Model tiny/base/small/medium, GPU/cuBLAS Info Card,   |
-|                   |  Engine Google+MyMemory / OpenAI Key, Font/Mau/Co chu/Le V + Live Preview Box) |
+| || [Dir] Luu tru  | Thu muc xuat video & phu de mac dinh                                          |
+|    [CPU] Mo hinh  | [ D:\DVRT\outputs                               ] [Thay doi...] [Mo thu muc]  |
+|    [GPU] Phan cung| ----------------------------------------------------------------------------- |
+|    [Net] Dich     | Tu dong don dep dung luong                                                    |
+|    [CC]  Phu de   | [x] Tu dong xoa file am thanh tach tam (.mp3) sau khi boc text                |
+|    [Inf] He thong |                                                                               |
+|                   | (Cac tab khac: Model Manager .is-default Teal rail, Hardware GPU Card,        |
+|                   |  Engine Google+MyMemory / OpenAI Key, Font/Mau/Co chu/Le V + #subPresetPreview|
+|                   |  va bang chan doan He thong)                                                  |
 +-------------------+-------------------------------------------------------------------------------+
-| [Khôi phục mặc định]                                                    [ Huy ]  [ Luu Cai Dat ]  |
+| [Khoi phuc mac dinh]                                                    [ Huy ]  [ Luu cai dat ]  |
 +---------------------------------------------------------------------------------------------------+
 
-+--- FIRST-RUN WIZARD MODAL -----------------------+  +--- STUDIO ERROR MODAL -----------------------+
-| [*] Chao mung ban den voi SubFlow AI!        [X] |  | [!] Da xay ra su co                      [X] |
++--- FIRST-RUN WIZARD MODAL (2px Teal) ------------+  +--- STUDIO ERROR / CONFIRM MODAL -------------+
+| [Spark] Chao mung den voi SubFlow AI         [X] |  | [!] Da xay ra su co                      [X] |
 |     Khoi tao mo hinh AI boc tach phu de tu dong  |  |     Mo ta loi than thien cho nguoi dung      |
 | +----------------------------------------------+ |  | +------------------------------------------+ |
-| | Mo hinh Base [Khuyen dung]          ~145 MB  | |  | | [Goi y xu ly]: Huong dan khac phuc...   | |
+| | Mo hinh Base [Khuyen dung]          ~145 MB  | |  | | Goi y xu ly: Huong dan khac phuc...      | |
 | | Can bang toc do & do chuan xac (GPU & CPU)   | |  | +------------------------------------------+ |
 | | [  Tai mo hinh Base (145 MB) & Bat dau   ]   | |  | [>] Chi tiet ky thuat (Logs / Traceback)     |
 | +----------------------------------------------+ |  |                                              |
-| | [======>.......] 45% | 4.8 MB/s | ETA ~16s   | |  | [Sao chep ma loi]         [Dong] [Hanh dong] |
+| | [=========>....] 58% | 12.4 MB/s | Con ~5s   | |  | [Sao chep ma loi]         [Dong] [Hanh dong] |
 | +----------------------------------------------+ |  +----------------------------------------------+
-| De sau (toi se tai trong phan Cai dat)   v2.1   |
-+--------------------------------------------------+
+| De sau (toi se tai trong phan Cai dat)   v2.1    |  (Confirm Modal: vien nhan vang/do .is-danger,  |
++--------------------------------------------------+   nut xac nhan .sf-btn-danger / .sf-btn-primary)
 ```
+
+> **Ghi chú Settings Center, Onboarding Wizard & Studio Dialogs**:
+> - **Settings Center (`#settingsModal`)**: Khung Broadcast Charcoal với thanh điều hướng trái 6 tab biểu tượng vector SVG (`.settings-tab-btn.is-active` + `aria-selected`), thẻ quản lý model (`.is-default` rail trái Playhead Teal), thẻ phần cứng `#gpuInfoCard`, màn hình xem trước `#subPresetPreview` (`#0A0B0D`) và bảng chẩn đoán hệ thống.
+> - **First-Run Onboarding Wizard (`#wizardModal`)**: Giao diện Broadcast Charcoal tối giản với đường viền nhấn Playhead Teal `2px` phía trên, thanh tiến độ tải phẳng (`tabular-nums` tốc độ/ETA) và hỗ trợ đóng bằng phím `Escape` hoặc click nền.
+> - **Studio Dialogs & Hệ thống Toast thống nhất (`#studioErrorModal`, `#studioConfirmModal`, `#toastContainer`, `ui_dialog.js`)**:
+>   - Cả hai hộp thoại dùng `role="alertdialog"`, phân lớp sự kiện phím `Escape` theo pha capture (`stopImmediatePropagation`) để chỉ đóng lớp hộp thoại trên cùng mà không đóng nhầm `#settingsModal` hoặc `#wizardModal` phía sau.
+>   - Toàn bộ thông báo nổi (4 mức `info` / `success` / `warning` / `error`) dùng chung một `showToast()` duy nhất từ `ui_dialog.js` gắn vào `#toastContainer` góc trên bên phải.
+>   - **An toàn DOM/XSS**: Toàn bộ danh sách model (`settings.js`), thẻ GPU (`#gpuInfoCard`), và nội dung Toast/Dialog (`ui_dialog.js`) được dựng thuần bằng DOM `createElement`/`textContent` (không nội suy `innerHTML`).

@@ -1,6 +1,161 @@
-// frontend/js/batch.js — Batch Processing & Task Queue
-import { parseSRT, hexToAssBgr, serializeCuesToSRT } from './utils.js';
+// frontend/js/batch.js — Batch Processing & Task Queue (XSS-Safe Studio UI)
+import { hexToAssBgr } from './utils.js';
 import { showToast, showErrorModal, showConfirmModal } from './ui_dialog.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function sanitizeUrl(url) {
+  if (typeof url !== 'string') return '#';
+  const trimmed = url.trim();
+  if (!trimmed) return '#';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '#';
+}
+
+function createSvgIcon(paths, { className = '', strokeWidth = '1.75', viewBox = '0 0 24 24' } = {}) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', strokeWidth);
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+
+  paths.forEach(item => {
+    const el = document.createElementNS(SVG_NS, item.tag || 'path');
+    Object.entries(item.attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    svg.appendChild(el);
+  });
+  return svg;
+}
+
+function createSpinnerSvg(className) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', className);
+
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  circle.setAttribute('class', 'opacity-25');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '12');
+  circle.setAttribute('r', '10');
+  circle.setAttribute('stroke', 'currentColor');
+  circle.setAttribute('stroke-width', '4');
+
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('class', 'opacity-75');
+  path.setAttribute('fill', 'currentColor');
+  path.setAttribute('d', 'M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z');
+
+  svg.append(circle, path);
+  return svg;
+}
+
+function createQueueEmptyState() {
+  const wrap = document.createElement('div');
+  wrap.className = 'sf-queue-empty';
+
+  const iconBox = document.createElement('div');
+  iconBox.className = 'sf-empty-icon';
+  iconBox.setAttribute('aria-hidden', 'true');
+  iconBox.appendChild(createSvgIcon([
+    { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M4 7.5h16M4 12h16M4 16.5h10.5' } },
+    { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M17.5 15v4m-2-2h4' } }
+  ]));
+
+  const title = document.createElement('div');
+  title.className = 'sf-empty-title';
+  title.textContent = 'Chưa có video nào trong hàng đợi';
+
+  const desc = document.createElement('div');
+  desc.className = 'sf-empty-desc';
+  desc.textContent = 'Kéo thả nhiều tệp vào khung phía trên để bắt đầu xử lý tự động.';
+
+  wrap.append(iconBox, title, desc);
+  return wrap;
+}
+
+function createStatusPill(status, isActive) {
+  const pill = document.createElement('span');
+  let modifier = 'sf-status-pill--pending';
+  let labelText = 'Chờ xếp hàng';
+  let useSpinner = false;
+
+  if (status === 'processing' || status === 'processing_phase1') {
+    modifier = 'sf-status-pill--processing';
+    labelText = 'Đang xử lý AI';
+  } else if (status === 'waiting_review') {
+    if (isActive) {
+      modifier = 'sf-status-pill--editing';
+      labelText = 'Đang biên tập';
+    } else {
+      modifier = 'sf-status-pill--review';
+      labelText = 'Chờ duyệt phụ đề';
+    }
+  } else if (status === 'rendering') {
+    modifier = 'sf-status-pill--rendering';
+    labelText = 'Đang nhúng video';
+    useSpinner = true;
+  } else if (status === 'done') {
+    modifier = 'sf-status-pill--done';
+    labelText = 'Hoàn thành';
+  } else if (status === 'error') {
+    modifier = 'sf-status-pill--error';
+    labelText = 'Lỗi xử lý';
+  }
+
+  pill.className = `sf-status-pill ${modifier}`;
+
+  if (useSpinner) {
+    pill.appendChild(createSpinnerSvg('sf-status-pill-spinner animate-spin'));
+  } else {
+    const dot = document.createElement('span');
+    dot.className = 'sf-status-pill-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    pill.appendChild(dot);
+  }
+
+  const label = document.createElement('span');
+  label.textContent = labelText;
+  pill.appendChild(label);
+
+  return pill;
+}
+
+function createActionButton({ className, label, iconPaths, title, taskId, onClick }) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  if (taskId !== undefined) btn.dataset.taskId = String(taskId);
+  if (title) btn.title = title;
+
+  btn.appendChild(createSvgIcon(iconPaths, { strokeWidth: '1.85' }));
+  const span = document.createElement('span');
+  span.textContent = label;
+  btn.appendChild(span);
+
+  if (onClick) btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function createActionLink({ className, label, iconPaths, href, target, rel, download }) {
+  const link = document.createElement('a');
+  link.className = className;
+  link.href = sanitizeUrl(href);
+  if (target) link.target = target;
+  if (rel) link.rel = rel;
+  if (download) link.setAttribute('download', '');
+
+  link.appendChild(createSvgIcon(iconPaths, { strokeWidth: '1.85' }));
+  const span = document.createElement('span');
+  span.textContent = label;
+  link.appendChild(span);
+
+  return link;
+}
 
 export function initBatchQueue({
   appendLog,
@@ -18,7 +173,30 @@ export function initBatchQueue({
   let pollInterval = null;
   let currentTasks = [];
   let activeEditorTaskId = null;
+  let isSubmittingBatch = false;
   const completedTaskIds = new Set();
+
+  function setRenderAllButtonState({ readyCount = 0, submitting = false }) {
+    if (!btnBatchRenderAll) return;
+    const iconEl = btnBatchRenderAll.querySelector('.sf-btn-icon');
+    const spinnerEl = btnBatchRenderAll.querySelector('.sf-btn-spinner');
+    const labelEl = btnBatchRenderAll.querySelector('.sf-btn-label');
+
+    if (submitting) {
+      btnBatchRenderAll.disabled = true;
+      iconEl?.classList.add('hidden');
+      spinnerEl?.classList.remove('hidden');
+      if (labelEl) labelEl.textContent = 'Đang khởi tạo nhúng...';
+      return;
+    }
+
+    iconEl?.classList.remove('hidden');
+    spinnerEl?.classList.add('hidden');
+    btnBatchRenderAll.disabled = readyCount === 0;
+    if (labelEl) {
+      labelEl.textContent = `Nhúng hàng loạt (${readyCount} sẵn sàng)`;
+    }
+  }
 
   function startPolling() {
     if (pollInterval) return;
@@ -37,13 +215,13 @@ export function initBatchQueue({
     try {
       const res = await fetch('/api/batch/status');
       if (!res.ok) return;
-      currentTasks = await res.json();
+      const data = await res.json();
+      currentTasks = Array.isArray(data) ? data : [];
 
-      // Check newly completed tasks to notify without interrupting active editor
       currentTasks.forEach(t => {
         if (t.status === 'done' && !completedTaskIds.has(t.task_id)) {
           completedTaskIds.add(t.task_id);
-          appendLog(`🎉 Video "${t.filename}" đã nhúng phụ đề hoàn tất!`, 'success');
+          appendLog(`Video "${String(t.filename ?? '')}" đã nhúng phụ đề hoàn tất!`, 'success');
           if (window.refreshHistory) window.refreshHistory();
         }
       });
@@ -55,121 +233,182 @@ export function initBatchQueue({
   }
 
   function renderQueue(tasks) {
-    if (!tasks || tasks.length === 0) {
-      batchSection.classList.add('hidden');
+    const safeTasks = Array.isArray(tasks) ? tasks : [];
+
+    // Visibility invariant: keep #batchSection visible inside #batchWorkflowSection
+    batchSection?.classList.remove('hidden');
+
+    if (batchCountBadge) {
+      batchCountBadge.textContent = `${safeTasks.length} video`;
+      batchCountBadge.classList.toggle('sf-mono-chip--accent', safeTasks.length > 0);
+    }
+
+    const readyCount = safeTasks.filter(t => t.status === 'waiting_review').length;
+    if (!isSubmittingBatch) {
+      setRenderAllButtonState({ readyCount, submitting: false });
+    }
+
+    if (!batchQueueList) return;
+    batchQueueList.replaceChildren();
+
+    if (safeTasks.length === 0) {
+      batchQueueList.appendChild(createQueueEmptyState());
       return;
     }
 
-    batchSection.classList.remove('hidden');
-    batchCountBadge.textContent = `${tasks.length} video trong hàng đợi`;
-
-    // Count how many waiting review
-    const readyCount = tasks.filter(t => t.status === 'waiting_review').length;
-    btnBatchRenderAll.disabled = readyCount === 0;
-    btnBatchRenderAll.textContent = readyCount > 0 
-      ? `🎬 Nhúng hàng loạt (${readyCount} video đã duyệt)`
-      : '🎬 Nhúng hàng loạt (0 video sẵn sàng)';
-
-    batchQueueList.innerHTML = '';
     const fragment = document.createDocumentFragment();
 
-    tasks.forEach(task => {
-      const isActive = (task.task_id === activeEditorTaskId);
-      const card = document.createElement('div');
-      card.className = `batch-card bg-slate-900 border rounded-xl p-4 transition-all flex flex-col gap-2.5 ${
-        isActive 
-          ? 'border-indigo-500/80 bg-slate-900/95 ring-1 ring-indigo-500/40 shadow-lg shadow-indigo-500/10' 
-          : 'border-slate-800 hover:border-slate-700'
-      }`;
-      card.dataset.taskId = task.task_id;
+    safeTasks.forEach(task => {
+      const taskId = String(task.task_id ?? '');
+      const filename = String(task.filename ?? '');
+      const status = String(task.status ?? 'pending');
+      const isActive = taskId !== '' && taskId === activeEditorTaskId;
+      const isRunning = status === 'processing' || status === 'processing_phase1' || status === 'rendering';
+      const clampedPct = Math.max(0, Math.min(100, Math.round(Number(task.percent) || 0)));
 
-      let statusBadge = '';
-      if (task.status === 'pending') {
-        statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>Chờ xếp hàng</span></span>`;
-      } else if (task.status === 'processing' || task.status === 'processing_phase1') {
-        statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span><span>Đang xử lý AI (${task.percent}%)</span></span>`;
-      } else if (task.status === 'waiting_review') {
-        if (isActive) {
-          statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"><span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span><span>✏️ Đang chỉnh sửa</span></span>`;
-        } else {
-          statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"><span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span><span>Chờ duyệt kịch bản</span></span>`;
-        }
-      } else if (task.status === 'rendering') {
-        statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-purple-500/20 text-purple-300 border border-purple-500/30"><svg class="w-3 h-3 text-purple-400 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span>Đang nhúng phụ đề...</span></span>`;
-      } else if (task.status === 'done') {
-        statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Hoàn thành 100%</span></span>`;
-      } else if (task.status === 'error') {
-        statusBadge = `<span class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-red-500/20 text-red-400 border border-red-500/30"><span>Lỗi xử lý</span></span>`;
+      const card = document.createElement('div');
+      card.className = 'batch-card sf-queue-item';
+      if (status === 'error') card.classList.add('sf-queue-item--error');
+      if (isActive) card.classList.add('is-editing');
+      card.dataset.taskId = taskId;
+
+      // Top row: file identity + status pill
+      const topRow = document.createElement('div');
+      topRow.className = 'sf-queue-top';
+
+      const fileGroup = document.createElement('div');
+      fileGroup.className = 'sf-queue-file';
+
+      const thumb = document.createElement('div');
+      thumb.className = 'sf-queue-thumb';
+      thumb.setAttribute('aria-hidden', 'true');
+      thumb.appendChild(createSvgIcon([
+        { tag: 'rect', attrs: { x: '2.75', y: '4.75', width: '18.5', height: '14.5', rx: '2.25' } },
+        { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M10.25 9.25L15 12l-4.75 2.75V9.25z' } }
+      ]));
+
+      const identity = document.createElement('div');
+      identity.className = 'sf-queue-identity';
+
+      const filenameEl = document.createElement('div');
+      filenameEl.className = 'sf-queue-filename';
+      filenameEl.textContent = filename;
+      filenameEl.title = filename;
+
+      const idEl = document.createElement('div');
+      idEl.className = 'sf-queue-id';
+      idEl.textContent = taskId;
+
+      identity.append(filenameEl, idEl);
+      fileGroup.append(thumb, identity);
+
+      const statusPill = createStatusPill(status, isActive);
+      topRow.append(fileGroup, statusPill);
+      card.appendChild(topRow);
+
+      // Middle row: flat Teal progress track ONLY when running
+      if (isRunning) {
+        const progressRow = document.createElement('div');
+        progressRow.className = 'sf-queue-progress';
+
+        const track = document.createElement('div');
+        track.className = 'sf-progress-track sf-progress-track--slim';
+
+        const fill = document.createElement('div');
+        fill.className = 'sf-progress-fill';
+        fill.style.width = `${clampedPct}%`;
+
+        track.appendChild(fill);
+
+        const pctEl = document.createElement('span');
+        pctEl.className = 'sf-queue-percent';
+        pctEl.textContent = `${clampedPct}%`;
+
+        progressRow.append(track, pctEl);
+        card.appendChild(progressRow);
       }
 
-      const isRunning = (task.status === 'processing' || task.status === 'processing_phase1' || task.status === 'rendering');
+      // Bottom row: message/error + actions
+      const footRow = document.createElement('div');
+      footRow.className = 'sf-queue-foot';
 
-      card.innerHTML = `
-        <div class="flex items-center justify-between">
-          <div class="flex items-center space-x-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-            </div>
-            <div class="min-w-0">
-              <div class="text-xs font-semibold text-slate-200 truncate max-w-[280px]" title="${task.filename}">${task.filename}</div>
-              <div class="text-[10px] text-slate-500 font-mono">${task.task_id}</div>
-            </div>
-          </div>
-          <div>${statusBadge}</div>
-        </div>
+      const msgEl = document.createElement('span');
+      msgEl.className = 'sf-queue-msg';
+      const displayMsg = status === 'error'
+        ? String(task.error || task.message || 'Đã xảy ra lỗi xử lý.')
+        : String(task.message || '');
+      if (status === 'error') {
+        msgEl.classList.add('sf-queue-msg--error');
+      }
+      msgEl.textContent = displayMsg;
+      if (displayMsg) msgEl.title = displayMsg;
 
-        <!-- Progress bar if running -->
-        ${isRunning ? `
-          <div class="space-y-1">
-            <div class="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
-              <div class="bg-gradient-to-r from-indigo-500 to-teal-400 h-1.5 rounded-full transition-all duration-300" style="width: ${task.percent}%"></div>
-            </div>
-            <div class="text-[10px] text-slate-400 truncate">${task.message || ''}</div>
-          </div>
-        ` : ''}
+      const actionsEl = document.createElement('div');
+      actionsEl.className = 'sf-queue-actions';
 
-        <!-- Actions -->
-        <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-xs">
-          <span class="text-[10px] text-slate-500 truncate max-w-[220px]">${task.message || ''}</span>
-          <div class="flex items-center space-x-2 shrink-0">
-            ${task.status === 'waiting_review' ? `
-              ${isActive ? `
-                <span class="px-2.5 py-1 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 font-medium text-[11px] flex items-center space-x-1 select-none">
-                  <span>👁️ Đang mở biên tập</span>
-                </span>
-              ` : `
-                <button type="button" class="btn-review-task px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-sm transition flex items-center space-x-1" data-task-id="${task.task_id}">
-                  <span>📝 Duyệt & Xem trước</span>
-                </button>
-              `}
-            ` : ''}
-            ${task.status === 'rendering' ? `
-              <button type="button" class="btn-review-task px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 text-xs transition" data-task-id="${task.task_id}" title="Xem lại nội dung trong khi đang nhúng">
-                <span>👁️ Xem kịch bản</span>
-              </button>
-            ` : ''}
-            ${task.status === 'done' ? `
-              <a href="${task.final_video_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 font-medium text-xs transition flex items-center space-x-1">
-                <span>▶ Xem</span>
-              </a>
-              <a href="${task.final_video_url}" download class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs transition flex items-center space-x-1">
-                <span>📥 Tải</span>
-              </a>
-              <button type="button" class="btn-review-task px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 text-[11px] transition" data-task-id="${task.task_id}" title="Mở ra sửa lại phụ đề">
-                <span>✏️ Sửa</span>
-              </button>
-            ` : ''}
-          </div>
-        </div>
-      `;
+      if (status === 'waiting_review') {
+        if (isActive) {
+          const indicator = document.createElement('span');
+          indicator.className = 'sf-editing-indicator';
+          indicator.textContent = 'Đang mở biên tập';
+          actionsEl.appendChild(indicator);
+        } else {
+          actionsEl.appendChild(createActionButton({
+            className: 'btn-review-task sf-qbtn sf-qbtn--accent',
+            label: 'Duyệt phụ đề',
+            taskId,
+            iconPaths: [
+              { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M16.862 3.487a2.1 2.1 0 112.97 2.97L7.5 18.79l-4 1 1-4L16.862 3.487z' } }
+            ],
+            onClick: () => openTaskInEditor(taskId)
+          }));
+        }
+      } else if (status === 'rendering') {
+        actionsEl.appendChild(createActionButton({
+          className: 'btn-review-task sf-qbtn',
+          label: 'Xem kịch bản',
+          title: 'Xem kịch bản trong khi đang nhúng',
+          taskId,
+          iconPaths: [
+            { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M7.5 3.75h6.75L18.75 8.25v11.25a1.5 1.5 0 01-1.5 1.5h-9.75a1.5 1.5 0 01-1.5-1.5V5.25a1.5 1.5 0 011.5-1.5z' } },
+            { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M14.25 3.75v4.5h4.5M9.75 12h4.5m-4.5 3.5h4.5' } }
+          ],
+          onClick: () => openTaskInEditor(taskId)
+        }));
+      } else if (status === 'done') {
+        actionsEl.appendChild(createActionLink({
+          className: 'sf-qbtn sf-qbtn--ok',
+          label: 'Xem',
+          href: task.final_video_url,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          iconPaths: [
+            { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M8 5.75L18 12 8 18.25V5.75z' } }
+          ]
+        }));
+        actionsEl.appendChild(createActionLink({
+          className: 'sf-qbtn',
+          label: 'Tải',
+          href: task.final_video_url,
+          download: true,
+          iconPaths: [
+            { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M12 4v11m0 0l-4-4m4 4l4-4M4.75 17.25v1.5A1.25 1.25 0 006 20h12a1.25 1.25 0 001.25-1.25v-1.5' } }
+          ]
+        }));
+        actionsEl.appendChild(createActionButton({
+          className: 'btn-review-task sf-qbtn',
+          label: 'Sửa',
+          title: 'Mở lại để chỉnh sửa phụ đề',
+          taskId,
+          iconPaths: [
+            { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M16.862 3.487a2.1 2.1 0 112.97 2.97L7.5 18.79l-4 1 1-4L16.862 3.487z' } }
+          ],
+          onClick: () => openTaskInEditor(taskId)
+        }));
+      }
 
-      // Event: Review task in editor
-      card.querySelectorAll('.btn-review-task').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-          const tid = e.currentTarget.dataset.taskId;
-          await openTaskInEditor(tid);
-        });
-      });
+      footRow.append(msgEl, actionsEl);
+      card.appendChild(footRow);
 
       fragment.appendChild(card);
     });
@@ -180,20 +419,28 @@ export function initBatchQueue({
   async function openTaskInEditor(taskId) {
     try {
       appendLog(`Đang tải dữ liệu kịch bản: ${taskId}...`, 'system');
-      const res = await fetch(`/api/batch/task/${taskId}`);
-      if (!res.ok) throw new Error('Không thể tải thông tin tác vụ');
+      const res = await fetch(`/api/batch/task/${encodeURIComponent(taskId)}`);
+      if (!res.ok) {
+        let detail = 'Không thể tải thông tin tác vụ';
+        try {
+          const err = await res.json();
+          if (err?.detail) detail = err.detail;
+        } catch (_) {}
+        throw new Error(detail);
+      }
       const data = await res.json();
       activeEditorTaskId = taskId;
       renderQueue(currentTasks);
 
+      const safeName = data.task?.filename || taskId;
       loadTaskIntoEditor({
-        taskId: taskId,
+        taskId,
         srtContent: data.srt_content || '',
         videoUrl: data.video_url,
-        filename: data.task?.filename || taskId
+        filename: safeName
       });
-      appendLog(`Đã nạp video "${data.task?.filename || taskId}" vào trình biên tập.`, 'success');
-      showToast(`Đã nạp "${data.task?.filename || taskId}" vào trình sửa!`, 'info');
+      appendLog(`Đã nạp video "${safeName}" vào trình biên tập.`, 'success');
+      showToast(`Đã nạp "${safeName}" vào trình sửa!`, 'info');
     } catch (e) {
       appendLog(`Lỗi mở tác vụ: ${e.message}`, 'error');
       showErrorModal({ title: 'Không thể mở tác vụ', message: e.message });
@@ -218,8 +465,8 @@ export function initBatchQueue({
 
     if (!confirmed) return;
 
-    btnBatchRenderAll.disabled = true;
-    btnBatchRenderAll.textContent = '⏳ Đang khởi tạo nhúng hàng loạt...';
+    isSubmittingBatch = true;
+    setRenderAllButtonState({ readyCount: readyTasks.length, submitting: true });
     appendLog(`Bắt đầu nhúng hàng loạt cho ${readyTasks.length} video...`, 'system');
 
     const previewHeight = previewVideoWrapper.clientHeight || 400;
@@ -240,22 +487,32 @@ export function initBatchQueue({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sub_style: subStyle })
       });
+      if (!res.ok) {
+        let detail = `Lỗi nhúng hàng loạt (${res.status})`;
+        try {
+          const err = await res.json();
+          if (err?.detail) detail = err.detail;
+        } catch (_) {}
+        throw new Error(detail);
+      }
       const data = await res.json();
       appendLog(`Lệnh nhúng hàng loạt đã được gửi: ${data.rendered_count} video đang được xử lý!`, 'success');
       showToast(`Đã khởi chạy nhúng cho ${data.rendered_count} video!`, 'success');
-      fetchBatchStatus();
+      await fetchBatchStatus();
       if (window.refreshHistory) window.refreshHistory();
     } catch (e) {
       appendLog(`Lỗi nhúng hàng loạt: ${e.message}`, 'error');
       showErrorModal({ title: 'Lỗi nhúng hàng loạt', message: e.message });
     } finally {
-      btnBatchRenderAll.disabled = false;
+      isSubmittingBatch = false;
+      renderQueue(currentTasks);
     }
   });
 
   async function uploadBatchFiles(files) {
+    if (!files || !files.length) return;
     appendLog(`Bắt đầu tải lên ${files.length} video vào hàng đợi...`, 'system');
-    batchSection.classList.remove('hidden');
+    batchSection?.classList.remove('hidden');
 
     const formData = new FormData();
     for (let i = 0; i < files.length; i++) {
@@ -268,18 +525,26 @@ export function initBatchQueue({
         body: formData
       });
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || 'Lỗi tải lên hàng loạt');
+        let detail = 'Lỗi tải lên hàng loạt';
+        try {
+          const err = await res.json();
+          if (err?.detail) detail = err.detail;
+        } catch (_) {}
+        throw new Error(detail);
       }
       const data = await res.json();
       appendLog(`Đã tải lên & xếp hàng thành công ${data.enqueued_count} video!`, 'success');
       showToast(`Đã thêm ${data.enqueued_count} video vào hàng đợi!`, 'success');
       startPolling();
+      await fetchBatchStatus();
     } catch (e) {
       appendLog(`Lỗi tải lên hàng loạt: ${e.message}`, 'error');
       showErrorModal({ title: 'Lỗi tải lên hàng loạt', message: e.message });
     }
   }
+
+  // Render initial empty state immediately
+  renderQueue(currentTasks);
 
   return {
     uploadBatchFiles,

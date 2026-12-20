@@ -7,10 +7,10 @@
   <link rel="icon" type="image/x-icon" href="/assets/logo.ico" />
 
   <!-- Offline Desktop Studio Stylesheets (Zero CDN) -->
-  <link rel="stylesheet" href="/css/tokens.css?v=3.2" />
-  <link rel="stylesheet" href="/css/utilities.css?v=3.2" />
-  <link rel="stylesheet" href="/css/studio.css?v=3.2" />
-  <link rel="stylesheet" href="/css/app.css?v=3.2" />
+  <link rel="stylesheet" href="/css/tokens.css?v=3.4" />
+  <link rel="stylesheet" href="/css/utilities.css?v=3.4" />
+  <link rel="stylesheet" href="/css/studio.css?v=3.4" />
+  <link rel="stylesheet" href="/css/app.css?v=3.4" />
 </head>
 
 <body class="sf-body">
@@ -90,6 +90,8 @@
           type="button"
           id="btnToggleHistory"
           class="sf-nav-drawer-btn"
+          aria-controls="historyDrawer"
+          aria-expanded="false"
           title="Mở lịch sử dự án đã xử lý"
         >
           <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
@@ -268,53 +270,82 @@
 
     <!-- WORKSPACE 2: BATCH WORKFLOW SECTION -->
     <div id="batchWorkflowSection" class="space-y-6 hidden">
-      <!-- Batch Upload Card -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-indigo-400 flex items-center space-x-2">
-            <span>1. Thêm nhiều video vào hàng đợi xử lý AI</span>
-          </h2>
-          <span class="text-xs text-slate-400 font-mono">Tự động xếp hàng & nhúng tuần tự</span>
-        </div>
-        <div
-          id="batchDropzone"
-          class="border-2 border-dashed border-slate-700 hover:border-indigo-500/70 bg-slate-950/70 rounded-xl p-8 text-center cursor-pointer transition-all flex flex-col items-center justify-center space-y-2 group"
-        >
-          <div class="w-12 h-12 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+      <!-- Batch Multi-File Ingest Deck -->
+      <section class="sf-panel sf-ingest-panel">
+        <div class="sf-panel-head">
+          <div class="sf-panel-title-group">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5L3.75 9 12 13.5 20.25 9 12 4.5z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.25L12 17.75l8.25-4.5"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 17.25L12 21.75l8.25-4.5"/>
+            </svg>
+            <h2 class="sf-panel-title">Nhập nhiều video vào hàng đợi</h2>
           </div>
-          <div class="space-y-1">
-            <p class="text-sm font-medium text-slate-200">
-              Kéo thả 5–20 video MP4 vào đây (hoặc nhấp để chọn tệp hàng loạt)
-            </p>
-            <p class="text-xs text-slate-500">Mỗi video sẽ được bóc tách và dịch tự động. Bạn có thể duyệt kịch bản từng video.</p>
+          <span class="sf-format-tag">MP4 / MOV / MKV</span>
+        </div>
+
+        <div class="sf-panel-body">
+          <input
+            type="file"
+            id="batchFileInput"
+            accept="video/mp4,video/*"
+            multiple
+            class="hidden"
+          />
+          <div
+            id="batchDropzone"
+            class="sf-dropzone sf-dropzone--batch"
+            role="button"
+            tabindex="0"
+            aria-label="Chọn hoặc kéo thả nhiều tệp video vào hàng đợi"
+          >
+            <div class="sf-dropzone-icon" aria-hidden="true">
+              <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5L3.75 9 12 13.5 20.25 9 12 4.5z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.25L12 17.75l8.25-4.5"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 17.25L12 21.75l8.25-4.5"/>
+              </svg>
+            </div>
+            <div class="sf-dropzone-copy">
+              <p class="sf-dropzone-primary">Kéo thả nhiều tệp video vào đây hoặc nhấp để chọn</p>
+              <p class="sf-dropzone-secondary">Tự động bóc tách và dịch tuần tự; duyệt kịch bản riêng từng video trước khi nhúng</p>
+            </div>
           </div>
         </div>
-        <input type="file" id="batchFileInput" accept="video/mp4,video/*" multiple class="hidden" />
       </section>
 
       <!-- BATCH TASK QUEUE SECTION -->
-      <section id="batchSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center space-x-2.5">
-            <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-            </div>
-            <div>
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-indigo-400">Danh sách video trong hàng đợi</h2>
-              <span id="batchCountBadge" class="text-xs text-slate-400">0 video trong hàng đợi</span>
-            </div>
+      <section id="batchSection" class="sf-panel sf-batch-panel">
+        <div class="sf-panel-head sf-batch-head">
+          <div class="sf-panel-title-group">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7.5h16M4 12h16M4 16.5h10.5"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17.5 15v4m-2-2h4"/>
+            </svg>
+            <h2 class="sf-panel-title">Danh sách hàng đợi</h2>
+            <span id="batchCountBadge" class="sf-mono-chip">0 video</span>
           </div>
+
           <button
             type="button"
             id="btnBatchRenderAll"
             disabled
-            class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-medium text-xs shadow-md transition disabled:opacity-40 disabled:pointer-events-none flex items-center space-x-1.5"
+            class="sf-btn-primary sf-btn-sm sf-batch-render-btn"
           >
-            🎬 Nhúng hàng loạt (0 video sẵn sàng)
+            <svg class="sf-btn-icon" fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 5.25L18.75 12 7.5 18.75V5.25z"/>
+            </svg>
+            <svg class="sf-btn-spinner animate-spin hidden" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span class="sf-btn-label">Nhúng hàng loạt (0 sẵn sàng)</span>
           </button>
         </div>
-        <div id="batchQueueList" class="space-y-2.5 max-h-96 overflow-y-auto pr-1"></div>
+
+        <div class="sf-panel-body sf-batch-body">
+          <div id="batchQueueList" class="sf-queue-list"></div>
+        </div>
       </section>
     </div>
 
@@ -620,187 +651,251 @@
   </main>
 
   <!-- History Overlay -->
-  <div id="historyOverlay"></div>
+  <div id="historyOverlay" aria-hidden="true"></div>
 
   <!-- History Drawer -->
-  <div id="historyDrawer">
+  <aside
+    id="historyDrawer"
+    class="sf-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="historyDrawerTitle"
+    aria-hidden="true"
+  >
     <!-- Header -->
-    <div class="flex items-center justify-between px-4 py-4 border-b border-slate-800">
-      <div class="flex items-center space-x-2">
-        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-        <span class="text-sm font-semibold text-white">Thư viện dự án</span>
+    <div class="sf-drawer-head">
+      <div class="sf-drawer-title-group">
+        <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.75 1.75"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12a8.25 8.25 0 102.42-5.83L4 8.25"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4.75v3.5h3.5"/>
+        </svg>
+        <h2 id="historyDrawerTitle" class="sf-drawer-title">Thư viện dự án</h2>
       </div>
-      <button id="btnCloseHistory" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      <button
+        type="button"
+        id="btnCloseHistory"
+        class="sf-drawer-close"
+        aria-label="Đóng lịch sử dự án"
+        title="Đóng (Esc)"
+      >
+        <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
       </button>
     </div>
-    <!-- Search -->
-    <div class="px-3 py-3 border-b border-slate-800">
-      <div class="relative">
-        <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0"/></svg>
-        <input id="historySearch" type="text" placeholder="Tìm kiếm dự án..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition" />
+
+    <!-- Search Well -->
+    <div class="sf-drawer-search">
+      <div class="sf-search-wrap">
+        <svg class="sf-search-icon" fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.2-5.2m1.95-4.55a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"/>
+        </svg>
+        <input
+          id="historySearch"
+          type="text"
+          class="sf-search-input"
+          placeholder="Tìm kiếm dự án..."
+          autocomplete="off"
+          aria-label="Tìm kiếm dự án"
+        />
       </div>
     </div>
-    <!-- List -->
-    <div id="historyList" class="flex-1 overflow-y-auto py-2 space-y-0.5"></div>
+
+    <!-- Project List -->
+    <div id="historyList" class="sf-drawer-list"></div>
+
     <!-- Footer -->
-    <div class="px-4 py-3 border-t border-slate-800 text-[10px] text-slate-500 text-center">
-      SubFlow AI — Lịch sử 30 ngày gần nhất
-    </div>
-  </div>
+    <div class="sf-drawer-foot">SubFlow AI — Tối đa 50 dự án gần nhất</div>
+  </aside>
 
   <!-- SETTINGS CENTER MODAL -->
-  <div id="settingsModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none">
-    <div class="modal-dialog max-w-3xl w-full bg-[#12161f] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-      
+  <div
+    id="settingsModal"
+    class="sf-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="settingsModalTitle"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog sf-modal-shell sf-settings-shell">
+
       <!-- Modal Header -->
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/80">
-        <div class="flex items-center space-x-2.5">
-          <div class="w-8 h-8 rounded-lg bg-indigo-600/20 text-indigo-400 flex items-center justify-center font-bold text-base">
-            ⚙️
+      <div class="sf-modal-head">
+        <div class="sf-modal-head-group">
+          <div class="sf-modal-icon sf-modal-icon--accent" aria-hidden="true">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
           </div>
-          <div>
-            <h2 class="text-sm font-bold text-white tracking-wide">Cài Đặt Hệ Thống &bull; Settings Center</h2>
-            <p class="text-[11px] text-slate-400">Tùy biến lưu trữ, mô hình AI Whisper, GPU & cấu hình phụ đề</p>
+          <div class="sf-modal-head-copy">
+            <h2 id="settingsModalTitle" class="sf-modal-title">Cài đặt hệ thống</h2>
+            <p class="sf-modal-subtitle">Lưu trữ, mô hình Whisper ngoại tuyến, phần cứng GPU và phụ đề mặc định</p>
           </div>
         </div>
-        <button id="btnCloseSettingsModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" title="Đóng (Esc)">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        <button
+          id="btnCloseSettingsModal"
+          type="button"
+          class="sf-modal-close"
+          aria-label="Đóng cài đặt"
+          title="Đóng (Esc)"
+        >
+          <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
         </button>
       </div>
 
       <!-- Modal Body (Left Sidebar + Right Content) -->
-      <div class="flex flex-1 overflow-hidden min-h-[420px]">
+      <div class="sf-settings-body">
         <!-- Left Sidebar Tabs -->
-        <div class="w-52 border-r border-slate-800/80 bg-slate-950/60 p-3 space-y-1 shrink-0 overflow-y-auto">
-          <button type="button" class="settings-tab-btn" data-tab="storage">
-            <span class="text-base">📁</span>
+        <div class="sf-settings-nav" role="tablist" aria-orientation="vertical" aria-label="Danh mục cài đặt">
+          <button type="button" class="settings-tab-btn sf-settings-tab is-active" role="tab" aria-selected="true" data-tab="storage">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75A2 2 0 015.75 4.75h3.88a1.5 1.5 0 011.06.44l1.37 1.37a1.5 1.5 0 001.06.44h5.13a2 2 0 012 2v8.25a2 2 0 01-2 2H5.75a2 2 0 01-2-2V6.75z"/>
+            </svg>
             <span>Lưu trữ</span>
           </button>
-          <button type="button" class="settings-tab-btn" data-tab="ai">
-            <span class="text-base">🤖</span>
+          <button type="button" class="settings-tab-btn sf-settings-tab" role="tab" aria-selected="false" data-tab="ai">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.75v2.5m4.5-2.5v2.5M9.75 17.75v2.5m4.5-2.5v2.5M3.75 9.75h2.5m-2.5 4.5h2.5m11.5-4.5h2.5m-2.5 4.5h2.5"/>
+              <rect x="6.25" y="6.25" width="11.5" height="11.5" rx="2"/>
+              <rect x="9.5" y="9.5" width="5" height="5" rx="0.75"/>
+            </svg>
             <span>Mô hình AI</span>
           </button>
-          <button type="button" class="settings-tab-btn" data-tab="hardware">
-            <span class="text-base">⚡</span>
+          <button type="button" class="settings-tab-btn sf-settings-tab" role="tab" aria-selected="false" data-tab="hardware">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 3L4.75 13.5h6.5L10.5 21l8.75-10.5h-6.5L13 3z"/>
+            </svg>
             <span>Phần cứng</span>
           </button>
-          <button type="button" class="settings-tab-btn" data-tab="translation">
-            <span class="text-base">🌐</span>
+          <button type="button" class="settings-tab-btn sf-settings-tab" role="tab" aria-selected="false" data-tab="translation">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5M12 3.5c2.4 2.4 3.5 5.4 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.4-3.5-8.5s1.1-6.1 3.5-8.5z"/>
+            </svg>
             <span>Dịch thuật</span>
           </button>
-          <button type="button" class="settings-tab-btn" data-tab="subtitle">
-            <span class="text-base">🎨</span>
+          <button type="button" class="settings-tab-btn sf-settings-tab" role="tab" aria-selected="false" data-tab="subtitle">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.75" y="4.75" width="18.5" height="14.5" rx="2.25"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 13.25h4.5m2.5 0h3.5m-10.5 3h7.5"/>
+            </svg>
             <span>Phụ đề mặc định</span>
           </button>
-          <button type="button" class="settings-tab-btn" data-tab="system">
-            <span class="text-base">ℹ️</span>
+          <button type="button" class="settings-tab-btn sf-settings-tab" role="tab" aria-selected="false" data-tab="system">
+            <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 11v5m0-8h.01"/>
+            </svg>
             <span>Hệ thống</span>
           </button>
         </div>
 
         <!-- Right Content Tab Panels -->
-        <div class="flex-1 p-6 overflow-y-auto space-y-5 bg-slate-900/30">
-          
+        <div class="sf-settings-content">
+
           <!-- TAB 1: STORAGE -->
-          <div class="settings-tab-panel space-y-5" data-panel="storage">
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Thư mục xuất video & phụ đề mặc định
-              </label>
-              <div class="flex items-center space-x-2">
+          <div class="settings-tab-panel sf-settings-panel" data-panel="storage">
+            <div class="sf-field">
+              <label for="settingOutputDir" class="sf-field-label">Thư mục xuất video &amp; phụ đề mặc định</label>
+              <div class="sf-input-row">
                 <input
                   type="text"
                   id="settingOutputDir"
                   readonly
-                  class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-indigo-300 focus:outline-none select-all"
+                  class="sf-input sf-input--mono sf-input--path"
                   placeholder="Đang tải..."
                 />
                 <button
                   type="button"
                   id="btnBrowseOutputDir"
-                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs rounded-xl transition flex items-center space-x-1 shrink-0 shadow-sm"
+                  class="sf-tool-btn sf-tool-btn--accent"
                   title="Mở hộp thoại chọn thư mục gốc Windows"
                 >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-                  <span>Thay đổi...</span>
+                  <svg class="sf-btn-icon" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75A2 2 0 015.75 4.75h3.88a1.5 1.5 0 011.06.44l1.37 1.37a1.5 1.5 0 001.06.44h5.13a2 2 0 012 2v8.25a2 2 0 01-2 2H5.75a2 2 0 01-2-2V6.75z"/>
+                  </svg>
+                  <svg class="sf-btn-spinner animate-spin hidden" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <span class="sf-btn-label">Thay đổi...</span>
                 </button>
                 <button
                   type="button"
                   id="btnOpenOutputDir"
-                  class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-xl transition border border-slate-700 shrink-0"
+                  class="sf-tool-btn"
                   title="Mở thư mục trong Windows Explorer"
                 >
-                  ↗ Mở
+                  <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14 5h5v5m0-5l-9 9M19 14v4a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 18V6.5A1.5 1.5 0 016.5 5H10"/>
+                  </svg>
+                  <span>Mở</span>
                 </button>
               </div>
-              <p class="text-[11px] text-slate-500 mt-1.5">Tất cả video thành phẩm, tệp phụ đề .srt và video gốc sẽ được lưu tại đây.</p>
+              <p class="sf-field-help">Tất cả video thành phẩm, tệp phụ đề .srt và video gốc sẽ được lưu tại đây.</p>
             </div>
 
-            <div class="border-t border-slate-800/80 pt-4 space-y-3">
-              <h3 class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Tự động dọn dẹp dung lượng</h3>
-              
-              <label class="flex items-start space-x-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 cursor-pointer hover:border-slate-700 transition">
-                <input type="checkbox" id="settingAutoCleanupAudio" class="mt-0.5 rounded accent-indigo-500 cursor-pointer">
-                <div>
-                  <span class="text-xs font-medium text-slate-200 block">Tự động xóa file âm thanh tách tạm (.mp3) sau khi bóc text</span>
-                  <span class="text-[11px] text-slate-500">Giúp tiết kiệm dung lượng ổ đĩa. Khuyên dùng: Bật.</span>
-                </div>
+            <div class="sf-settings-divider"></div>
+
+            <div class="sf-field">
+              <span class="sf-field-label">Tự động dọn dẹp dung lượng</span>
+              <label class="sf-check-card">
+                <input type="checkbox" id="settingAutoCleanupAudio" class="sf-checkbox" />
+                <span class="sf-check-copy">
+                  <span class="sf-check-title">Tự động xóa tệp âm thanh tách tạm (.mp3) sau khi bóc phụ đề</span>
+                  <span class="sf-check-desc">Giúp tiết kiệm dung lượng ổ đĩa sau mỗi lần xử lý. Khuyên dùng: Bật.</span>
+                </span>
               </label>
             </div>
           </div>
 
           <!-- TAB 2: AI MODEL -->
-          <div class="settings-tab-panel space-y-5 hidden" data-panel="ai">
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                  Mô hình bóc băng giọng nói (Faster-Whisper AI)
-                </label>
-                <p class="text-[11px] text-slate-500">Mô hình được lưu trữ ngoại tuyến trên máy tính. Bạn có thể tải nhiều mô hình và chuyển đổi linh hoạt.</p>
-              </div>
+          <div class="settings-tab-panel sf-settings-panel hidden" data-panel="ai">
+            <div class="sf-field">
+              <span class="sf-field-label">Mô hình bóc băng giọng nói (Faster-Whisper AI)</span>
+              <p class="sf-field-help">Mô hình được lưu trữ ngoại tuyến trên máy tính. Bạn có thể tải nhiều mô hình và chuyển đổi linh hoạt.</p>
               <input type="hidden" id="settingWhisperModel" value="base" />
             </div>
 
             <!-- Model Manager Card List -->
-            <div id="modelsManagerContainer" class="space-y-2.5">
-              <div class="text-center py-6 text-xs text-slate-500">Đang tải danh sách mô hình...</div>
+            <div id="modelsManagerContainer" class="sf-model-list">
+              <div class="sf-model-loading">Đang tải danh sách mô hình...</div>
             </div>
 
-            <div class="border-t border-slate-800/80 pt-4">
-              <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Ngôn ngữ âm thanh gốc của video
-              </label>
-              <select id="settingWhisperLang" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+            <div class="sf-settings-divider"></div>
+
+            <div class="sf-field">
+              <label for="settingWhisperLang" class="sf-field-label">Ngôn ngữ âm thanh gốc của video</label>
+              <select id="settingWhisperLang" class="sf-select">
                 <option value="zh">Tiếng Trung Quốc (zh) — Douyin, Kuaishou, Bilibili [Khuyên dùng]</option>
                 <option value="auto">Tự động nhận diện ngôn ngữ (Auto Detect)</option>
               </select>
-              <p class="text-[11px] text-slate-500 mt-1.5">Chỉ định rõ ngôn ngữ giúp Whisper nhận diện nhanh hơn 30% so với tự động đoán.</p>
+              <p class="sf-field-help">Chỉ định rõ ngôn ngữ giúp Whisper nhận diện nhanh hơn 30% so với tự động đoán.</p>
             </div>
           </div>
 
           <!-- TAB 3: HARDWARE -->
-          <div class="settings-tab-panel space-y-5 hidden" data-panel="hardware">
+          <div class="settings-tab-panel sf-settings-panel hidden" data-panel="hardware">
             <!-- GPU Info Card -->
-            <div id="gpuInfoCard" class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2"></div>
+            <div id="gpuInfoCard" class="sf-hw-card"></div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Thiết bị xử lý AI (Inference Device)
-                </label>
-                <select id="settingDevice" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+            <div class="sf-settings-grid-2">
+              <div class="sf-field">
+                <label for="settingDevice" class="sf-field-label">Thiết bị xử lý AI (Inference Device)</label>
+                <select id="settingDevice" class="sf-select">
                   <option value="auto">Tự động (Ưu tiên GPU NVIDIA nếu có)</option>
                   <option value="cuda">NVIDIA GPU (CUDA float16) — Tốc độ cao nhất</option>
                   <option value="cpu">CPU (int8) — Tiết kiệm điện, an toàn</option>
                 </select>
               </div>
 
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Bộ mã hóa Video FFmpeg (Video Encoder)
-                </label>
-                <select id="settingEncoder" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <div class="sf-field">
+                <label for="settingEncoder" class="sf-field-label">Bộ mã hóa Video FFmpeg (Video Encoder)</label>
+                <select id="settingEncoder" class="sf-select">
                   <option value="auto">Tự động (Tự kích hoạt NVENC nếu hỗ trợ)</option>
                   <option value="h264_nvenc">h264_nvenc (NVIDIA Hardware NVENC) — Siêu tốc</option>
                   <option value="libx264">libx264 (CPU Software Encoder) — Chuẩn xác</option>
@@ -810,67 +905,60 @@
           </div>
 
           <!-- TAB 4: TRANSLATION -->
-          <div class="settings-tab-panel space-y-5 hidden" data-panel="translation">
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Công cụ dịch thuật (Translation Engine)
-              </label>
-              <select id="settingTransEngine" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+          <div class="settings-tab-panel sf-settings-panel hidden" data-panel="translation">
+            <div class="sf-field">
+              <label for="settingTransEngine" class="sf-field-label">Công cụ dịch thuật (Translation Engine)</label>
+              <select id="settingTransEngine" class="sf-select">
                 <option value="google_gtx">Google Dịch + MyMemory (Miễn phí) — Nhanh, tự động dự phòng 3 tầng</option>
                 <option value="openai">OpenAI GPT-4o mini — Dịch chuyên sâu theo ngữ cảnh (Cần API Key)</option>
               </select>
             </div>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                API Key cá nhân (Tùy chọn)
-              </label>
+            <div class="sf-field">
+              <label for="settingTransApiKey" class="sf-field-label">API Key cá nhân (Tùy chọn)</label>
               <input
                 type="password"
                 id="settingTransApiKey"
-                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                class="sf-input sf-input--mono"
+                autocomplete="off"
                 placeholder="Để trống nếu sử dụng Google Dịch miễn phí"
               />
-              <p class="text-[11px] text-slate-500 mt-1.5">Khóa API được lưu cục bộ an toàn trên máy tính của bạn và không bao giờ chia sẻ ra ngoài.</p>
+              <p class="sf-field-help">Khóa API được lưu cục bộ an toàn trên máy tính của bạn và không bao giờ chia sẻ ra ngoài.</p>
             </div>
           </div>
 
           <!-- TAB 5: SUBTITLE PRESET -->
-          <div class="settings-tab-panel space-y-4 hidden" data-panel="subtitle">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <div class="flex justify-between text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  <span>Cỡ chữ mặc định</span>
-                  <span id="settingFontSizeVal" class="text-indigo-400 font-mono">20px</span>
+          <div class="settings-tab-panel sf-settings-panel hidden" data-panel="subtitle">
+            <div class="sf-settings-grid-2">
+              <div class="sf-field">
+                <div class="sf-field-row">
+                  <label for="settingFontSize" class="sf-field-label">Cỡ chữ mặc định</label>
+                  <span id="settingFontSizeVal" class="sf-param-val">20px</span>
                 </div>
-                <input type="range" id="settingFontSize" min="14" max="32" step="1" value="20" class="w-full accent-indigo-500 cursor-pointer h-2 bg-slate-800 rounded">
+                <input type="range" id="settingFontSize" min="14" max="32" step="1" value="20" class="sf-range" />
               </div>
 
-              <div>
-                <div class="flex justify-between text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  <span>Khoảng cách lề dưới (Margin V)</span>
-                  <span id="settingMarginVVal" class="text-purple-400 font-mono">140px</span>
+              <div class="sf-field">
+                <div class="sf-field-row">
+                  <label for="settingMarginV" class="sf-field-label">Khoảng cách lề dưới (Margin V)</label>
+                  <span id="settingMarginVVal" class="sf-param-val">140px</span>
                 </div>
-                <input type="range" id="settingMarginV" min="40" max="260" step="5" value="140" class="w-full accent-purple-500 cursor-pointer h-2 bg-slate-800 rounded">
+                <input type="range" id="settingMarginV" min="40" max="260" step="5" value="140" class="sf-range" />
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Màu chữ phụ đề mặc định
-                </label>
-                <div class="flex items-center space-x-2">
-                  <input type="color" id="settingColorPicker" value="#ffff00" class="w-10 h-9 p-0.5 rounded-lg bg-slate-950 border border-slate-700 cursor-pointer">
-                  <input type="text" id="settingColorHex" value="#FFFF00" maxlength="7" class="w-28 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200">
+            <div class="sf-settings-grid-2">
+              <div class="sf-field">
+                <label for="settingColorHex" class="sf-field-label">Màu chữ phụ đề mặc định</label>
+                <div class="sf-color-row">
+                  <input type="color" id="settingColorPicker" value="#ffff00" class="sf-color-swatch" aria-label="Chọn màu chữ phụ đề" />
+                  <input type="text" id="settingColorHex" value="#FFFF00" maxlength="7" class="sf-input sf-input--mono sf-color-hex" />
                 </div>
               </div>
 
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Phông chữ (Font Family)
-                </label>
-                <select id="settingFontName" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200">
+              <div class="sf-field">
+                <label for="settingFontName" class="sf-field-label">Phông chữ (Font Family)</label>
+                <select id="settingFontName" class="sf-select">
                   <option value="Arial Black">Arial Black (Đậm nét, dễ đọc nhất — Khuyên dùng)</option>
                   <option value="Arial">Arial (Chuẩn thanh mảnh)</option>
                   <option value="Montserrat">Montserrat (Hiện đại)</option>
@@ -880,12 +968,17 @@
               </div>
             </div>
 
-            <!-- Live Preview Box -->
-            <div class="border-t border-slate-800/80 pt-3">
-              <span class="text-[11px] font-semibold text-slate-400 block mb-2 uppercase tracking-wider">Xem trước phong cách phụ đề mặc định:</span>
-              <div class="h-28 bg-black rounded-xl border border-slate-800 flex items-center justify-center p-3 relative overflow-hidden">
-                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/60 to-transparent pointer-events-none"></div>
-                <div id="subPresetPreview" class="text-center font-bold relative z-10 transition-all" style="text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 2px 6px rgba(0,0,0,0.8);">
+            <div class="sf-settings-divider"></div>
+
+            <!-- Live Preview Monitor -->
+            <div class="sf-field">
+              <span class="sf-field-label">Xem trước phong cách phụ đề mặc định</span>
+              <div class="sf-preset-monitor">
+                <div
+                  id="subPresetPreview"
+                  class="sf-preset-preview-text"
+                  style="text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 2px 6px rgba(0,0,0,0.8);"
+                >
                   Đây là mẫu phụ đề hiển thị trên video
                 </div>
               </div>
@@ -893,23 +986,23 @@
           </div>
 
           <!-- TAB 6: SYSTEM DIAGNOSTICS -->
-          <div class="settings-tab-panel space-y-4 hidden" data-panel="system">
-            <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3 text-xs">
-              <div class="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                <span class="text-slate-400">Phiên bản ứng dụng:</span>
-                <span class="font-mono font-bold text-emerald-400">SubFlow AI v2.1 Desktop</span>
+          <div class="settings-tab-panel sf-settings-panel hidden" data-panel="system">
+            <div class="sf-diag-table">
+              <div class="sf-diag-row">
+                <span class="sf-diag-key">Phiên bản ứng dụng</span>
+                <span class="sf-diag-val sf-diag-val--ok">SubFlow AI v2.1 Desktop</span>
               </div>
-              <div class="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                <span class="text-slate-400">Tệp cấu hình lưu trữ:</span>
-                <span class="font-mono text-slate-300 text-[11px] break-all">%APPDATA%\SubFlowAI\settings.json</span>
+              <div class="sf-diag-row">
+                <span class="sf-diag-key">Tệp cấu hình lưu trữ</span>
+                <span class="sf-diag-val sf-diag-val--mono">%APPDATA%\SubFlowAI\settings.json</span>
               </div>
-              <div class="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                <span class="text-slate-400">Engine Nhúng Phụ Đề:</span>
-                <span class="font-mono text-indigo-400 font-semibold">FFmpeg v6.0+ (Hardsub Libass)</span>
+              <div class="sf-diag-row">
+                <span class="sf-diag-key">Engine nhúng phụ đề</span>
+                <span class="sf-diag-val sf-diag-val--accent">FFmpeg v6.0+ (Hardsub Libass)</span>
               </div>
-              <div class="flex items-center justify-between">
-                <span class="text-slate-400">Môi trường Render:</span>
-                <span class="font-mono text-slate-300">FastAPI &bull; Microsoft Edge WebView2</span>
+              <div class="sf-diag-row">
+                <span class="sf-diag-key">Môi trường render</span>
+                <span class="sf-diag-val sf-diag-val--mono">FastAPI / Microsoft Edge WebView2</span>
               </div>
             </div>
           </div>
@@ -918,29 +1011,35 @@
       </div>
 
       <!-- Modal Footer Actions -->
-      <div class="flex items-center justify-between px-6 py-3.5 border-t border-slate-800 bg-slate-900/80">
+      <div class="sf-modal-foot">
         <button
           type="button"
           id="btnResetSettings"
-          class="text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 px-3 py-1.5 rounded-lg border border-red-500/20 transition flex items-center space-x-1"
+          class="sf-btn-danger-ghost"
         >
-          <span>🔄 Khôi phục mặc định</span>
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span>Khôi phục mặc định</span>
         </button>
 
-        <div class="flex items-center space-x-2">
+        <div class="sf-modal-foot-actions">
           <button
             type="button"
             id="btnCancelSettings"
-            class="px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-xl transition"
+            class="sf-tool-btn"
           >
             Hủy
           </button>
           <button
             type="button"
             id="btnSaveSettings"
-            class="px-5 py-2 text-xs font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl shadow-lg shadow-emerald-500/20 transition flex items-center space-x-1.5"
+            class="sf-btn-primary sf-btn-sm"
           >
-            <span>💾 Lưu Cài Đặt</span>
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+            <span>Lưu cài đặt</span>
           </button>
         </div>
       </div>
@@ -949,156 +1048,200 @@
   </div>
 
   <!-- FIRST-RUN ONBOARDING & MODEL DOWNLOADER WIZARD -->
-  <div id="wizardModal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-[60] flex items-center justify-center p-4 opacity-0 pointer-events-none">
-    <div class="wizard-dialog max-w-lg w-full bg-[#12161f] border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col p-6 space-y-5 relative">
-      
-      <!-- Close button (dismissible) -->
-      <button id="btnSkipWizardTop" type="button" class="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" title="Để sau">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-      </button>
+  <div
+    id="wizardModal"
+    class="sf-modal-backdrop sf-wizard-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="wizardModalTitle"
+    aria-hidden="true"
+  >
+    <div class="wizard-dialog sf-modal-shell sf-wizard-shell">
 
       <!-- Wizard Header -->
-      <div class="flex items-center space-x-3.5">
-        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-lg shadow-indigo-500/30">
-          <div class="w-full h-full bg-[#12161f] rounded-[14px] flex items-center justify-center text-xl">
-            ✨
+      <div class="sf-modal-head">
+        <div class="sf-modal-head-group">
+          <div class="sf-modal-icon sf-modal-icon--accent" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+              <path d="M22 8C22 8 10 6 10 12C10 15 14 16 18 17C22 18 26 19 26 23C26 28 14 27 10 25" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="4" y1="20" x2="10" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+              <line x1="4" y1="24" x2="8" y2="24" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+            </svg>
+          </div>
+          <div class="sf-modal-head-copy">
+            <h2 id="wizardModalTitle" class="sf-modal-title">Khởi tạo mô hình AI ngoại tuyến</h2>
+            <p class="sf-modal-subtitle">Tải mô hình Whisper một lần để xử lý cục bộ trên máy tính</p>
           </div>
         </div>
-        <div>
-          <h2 class="text-base font-bold text-white tracking-wide">Chào mừng bạn đến với SubFlow AI!</h2>
-          <p class="text-xs text-indigo-400 font-medium">Khởi tạo mô hình AI bóc tách phụ đề tự động</p>
-        </div>
-      </div>
-
-      <!-- Description -->
-      <p class="text-xs text-slate-300 leading-relaxed">
-        Để bóc tách giọng nói thành phụ đề tự động tốc độ cao và hoạt động 100% ngoại tuyến (offline) bảo mật trên máy tính của bạn, ứng dụng cần tải mô hình AI ban đầu.
-      </p>
-
-      <!-- Recommended Card -->
-      <div id="wizardCardBase" class="bg-slate-950/70 border-2 border-indigo-500/50 rounded-xl p-4 space-y-3 relative overflow-hidden">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center space-x-2">
-            <span class="text-sm font-bold text-white">Mô hình Base</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-              ⭐ Khuyên dùng
-            </span>
-          </div>
-          <span class="font-mono text-xs font-semibold text-indigo-300">~145 MB</span>
-        </div>
-        
-        <p class="text-[11px] text-slate-400 leading-normal">
-          Cân bằng tối ưu giữa tốc độ nhận diện và độ chuẩn xác. Tương thích mượt mà trên cả card đồ họa NVIDIA GPU và CPU thông thường.
-        </p>
-
-        <!-- Download Action Button -->
         <button
+          id="btnSkipWizardTop"
           type="button"
-          id="btnWizardDownloadBase"
-          class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-500 hover:from-indigo-600 hover:to-purple-700 text-white font-bold text-xs shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center space-x-2"
+          class="sf-modal-close"
+          aria-label="Để sau"
+          title="Để sau (Esc)"
         >
-          <span>⚡ Tải mô hình Base (145 MB) & Bắt đầu</span>
+          <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
         </button>
       </div>
 
-      <!-- Download Progress Area (hidden initially) -->
-      <div id="wizardProgressSection" class="p-4 rounded-xl bg-slate-950 border border-indigo-500/30 space-y-2.5 hidden">
-        <div class="flex items-center justify-between text-xs">
-          <span id="wizardStatusText" class="text-slate-300 font-medium truncate max-w-[280px]">Đang kết nối máy chủ mô hình...</span>
-          <span id="wizardPercentText" class="font-mono font-bold text-indigo-400">0%</span>
+      <!-- Wizard Body -->
+      <div class="sf-wizard-body">
+        <p class="sf-wizard-intro">
+          Để bóc tách giọng nói thành phụ đề tự động tốc độ cao và hoạt động 100% ngoại tuyến bảo mật trên máy tính của bạn, ứng dụng cần tải mô hình AI ban đầu.
+        </p>
+
+        <!-- Recommended Card -->
+        <div id="wizardCardBase" class="sf-wizard-card">
+          <div class="sf-wizard-card-head">
+            <div class="sf-wizard-card-title-group">
+              <span class="sf-wizard-card-title">Mô hình Base</span>
+              <span class="sf-badge sf-badge--accent">Khuyên dùng</span>
+            </div>
+            <span class="sf-mono-chip">~145 MB</span>
+          </div>
+
+          <p class="sf-wizard-card-desc">
+            Cân bằng tối ưu giữa tốc độ nhận diện và độ chuẩn xác. Tương thích mượt mà trên cả GPU NVIDIA và CPU thông thường.
+          </p>
+
+          <button
+            type="button"
+            id="btnWizardDownloadBase"
+            class="sf-btn-primary sf-btn-block"
+          >
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M4.75 17.25v1.5A1.25 1.25 0 006 20h12a1.25 1.25 0 001.25-1.25v-1.5"/>
+            </svg>
+            <span>Tải mô hình Base (~145 MB) và bắt đầu</span>
+          </button>
         </div>
-        <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-800">
-          <div id="wizardProgressBar" class="bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 h-full w-0 transition-all duration-300 rounded-full"></div>
-        </div>
-        <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-          <span id="wizardSpeedText">0.0 MB/s</span>
-          <span id="wizardEtaText">Ước tính: Đang tính...</span>
+
+        <!-- Download Progress Area (hidden initially) -->
+        <div id="wizardProgressSection" class="sf-wizard-progress hidden">
+          <div class="sf-wizard-progress-head">
+            <span id="wizardStatusText" class="sf-wizard-status">Đang kết nối máy chủ mô hình...</span>
+            <span id="wizardPercentText" class="sf-wizard-pct">0%</span>
+          </div>
+          <div class="sf-progress-track">
+            <div id="wizardProgressBar" class="sf-progress-fill"></div>
+          </div>
+          <div class="sf-wizard-metrics">
+            <span id="wizardSpeedText">0.0 MB/s</span>
+            <span id="wizardEtaText">Ước tính: Đang tính...</span>
+          </div>
         </div>
       </div>
 
       <!-- Footer / Skip Option -->
-      <div class="flex items-center justify-between pt-1 text-xs">
+      <div class="sf-modal-foot sf-wizard-foot">
         <button
           type="button"
           id="btnSkipWizard"
-          class="text-slate-500 hover:text-slate-300 transition text-[11px]"
+          class="sf-link-btn"
         >
-          Để sau (tôi sẽ tải trong phần Cài đặt)
+          Để sau (tải trong Cài đặt)
         </button>
-        <span class="text-[11px] text-slate-500">SubFlow AI Desktop v2.1</span>
+        <span class="sf-format-tag">SubFlow AI Desktop v2.1</span>
       </div>
 
     </div>
   </div>
 
   <!-- FLOATING TOAST NOTIFICATION CONTAINER -->
-  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm w-full"></div>
+  <div id="toastContainer" class="sf-toast-stack" aria-live="polite" aria-atomic="false"></div>
 
   <!-- STUDIO ERROR MODAL -->
-  <div id="studioErrorModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 hidden">
-    <div class="bg-[#161b22] border border-[#30363d] rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+  <div
+    id="studioErrorModal"
+    class="sf-modal-backdrop sf-dialog-backdrop hidden"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="studioErrorTitle"
+    aria-describedby="studioErrorMessage"
+  >
+    <div class="sf-modal-shell sf-dialog-shell sf-dialog-shell--danger">
       <!-- Header -->
-      <div class="flex items-start justify-between gap-3">
-        <div class="flex items-center space-x-3">
-          <div class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+      <div class="sf-modal-head">
+        <div class="sf-modal-head-group">
+          <div class="sf-modal-icon sf-modal-icon--danger" aria-hidden="true">
+            <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.5m0 3.5h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+            </svg>
           </div>
-          <div>
-            <h3 id="studioErrorTitle" class="text-sm font-bold text-white">Đã xảy ra sự cố</h3>
-            <span class="text-[11px] text-slate-400">Hệ thống thông báo lỗi tác vụ</span>
+          <div class="sf-modal-head-copy">
+            <h3 id="studioErrorTitle" class="sf-modal-title">Đã xảy ra sự cố</h3>
+            <p class="sf-modal-subtitle">Hệ thống thông báo lỗi tác vụ</p>
           </div>
         </div>
-        <button id="studioErrorBtnClose" type="button" class="text-slate-500 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        <button
+          id="studioErrorBtnClose"
+          type="button"
+          class="sf-modal-close"
+          aria-label="Đóng thông báo lỗi"
+          title="Đóng (Esc)"
+        >
+          <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
         </button>
       </div>
 
-      <!-- Message -->
-      <p id="studioErrorMessage" class="text-xs text-slate-300 leading-relaxed break-words"></p>
+      <!-- Body -->
+      <div class="sf-dialog-body">
+        <p id="studioErrorMessage" class="sf-dialog-msg"></p>
 
-      <!-- Actionable Suggestion Box -->
-      <div id="studioErrorSuggestionContainer" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs flex items-start space-x-2.5 hidden">
-        <span class="text-amber-400 shrink-0 mt-0.5">💡</span>
-        <div class="flex-1">
-          <span class="font-semibold text-amber-300 block mb-0.5">Gợi ý xử lý:</span>
-          <span id="studioErrorSuggestionText" class="leading-relaxed"></span>
+        <!-- Actionable Suggestion Box -->
+        <div id="studioErrorSuggestionContainer" class="sf-error-suggestion hidden">
+          <svg class="sf-error-suggestion-icon" fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 11v5m0-8h.01"/>
+          </svg>
+          <div class="sf-error-suggestion-copy">
+            <span class="sf-error-suggestion-title">Gợi ý xử lý</span>
+            <span id="studioErrorSuggestionText" class="sf-error-suggestion-text"></span>
+          </div>
+        </div>
+
+        <!-- Collapsible Technical Details -->
+        <div id="studioErrorDetailsContainer" class="sf-error-details hidden">
+          <details class="sf-details-box">
+            <summary class="sf-details-summary">
+              <span>Chi tiết kỹ thuật (Logs / Traceback)</span>
+              <span class="sf-details-hint">Mở / Đóng</span>
+            </summary>
+            <pre id="studioErrorDetailsText" class="sf-details-pre"></pre>
+          </details>
         </div>
       </div>
 
-      <!-- Collapsible Technical Details -->
-      <div id="studioErrorDetailsContainer" class="hidden">
-        <details class="text-[11px] text-slate-400 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
-          <summary class="cursor-pointer font-mono font-medium text-slate-400 hover:text-slate-200 transition select-none flex items-center justify-between">
-            <span>Chi tiết kỹ thuật (Logs / Traceback)</span>
-            <span class="text-[10px] text-slate-500">Mở / Đóng</span>
-          </summary>
-          <pre id="studioErrorDetailsText" class="mt-2 text-[10px] font-mono text-slate-300 whitespace-pre-wrap break-all max-h-40 overflow-y-auto"></pre>
-        </details>
-      </div>
-
-      <!-- Actions -->
-      <div class="flex items-center justify-between pt-2">
+      <!-- Footer -->
+      <div class="sf-modal-foot">
         <button
           type="button"
           id="studioErrorBtnCopy"
-          class="flex items-center space-x-1.5 text-xs text-slate-400 hover:text-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-800/60 transition"
+          class="sf-btn-subtle"
         >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+          <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="9" width="11" height="11" rx="2"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+          </svg>
           <span>Sao chép mã lỗi</span>
         </button>
 
-        <div class="flex items-center space-x-2">
+        <div class="sf-modal-foot-actions">
           <button
             type="button"
-            onclick="document.getElementById('studioErrorModal').classList.add('hidden')"
-            class="px-4 py-2 text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 rounded-xl transition"
+            id="studioErrorBtnDismiss"
+            class="sf-tool-btn"
           >
             Đóng
           </button>
           <button
             type="button"
             id="studioErrorBtnAction"
-            class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition shadow-lg shadow-indigo-900/20 hidden"
+            class="sf-btn-primary sf-btn-sm hidden"
           >
             Hành động
           </button>
@@ -1108,29 +1251,38 @@
   </div>
 
   <!-- STUDIO CONFIRM MODAL -->
-  <div id="studioConfirmModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 hidden">
-    <div class="bg-[#161b22] border border-[#30363d] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
-      <div class="flex items-start space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+  <div
+    id="studioConfirmModal"
+    class="sf-modal-backdrop sf-dialog-backdrop hidden"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="studioConfirmTitle"
+    aria-describedby="studioConfirmMessage"
+  >
+    <div class="sf-modal-shell sf-dialog-shell sf-dialog-shell--warn">
+      <div class="sf-dialog-head">
+        <div class="sf-modal-icon sf-modal-icon--warn" aria-hidden="true">
+          <svg fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.5m0 3.5h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+          </svg>
         </div>
-        <div>
-          <h3 id="studioConfirmTitle" class="text-sm font-bold text-white">Xác nhận</h3>
-          <p id="studioConfirmMessage" class="text-xs text-slate-300 leading-relaxed mt-1"></p>
+        <div class="sf-modal-head-copy">
+          <h3 id="studioConfirmTitle" class="sf-modal-title">Xác nhận</h3>
+          <p id="studioConfirmMessage" class="sf-dialog-msg sf-dialog-msg--compact"></p>
         </div>
       </div>
-      <div class="flex items-center justify-end space-x-2 pt-2">
+      <div class="sf-modal-foot sf-modal-foot--end">
         <button
           type="button"
           id="studioConfirmBtnNo"
-          class="px-4 py-2 text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 rounded-xl transition"
+          class="sf-tool-btn"
         >
           Hủy bỏ
         </button>
         <button
           type="button"
           id="studioConfirmBtnYes"
-          class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition shadow-lg shadow-indigo-900/20"
+          class="sf-btn-primary sf-btn-sm"
         >
           Đồng ý
         </button>
@@ -1139,6 +1291,6 @@
   </div>
 
   <!-- JAVASCRIPT LOGIC -->
-  <script type="module" src="/js/app.js?v=3.2"></script>
+  <script type="module" src="/js/app.js?v=3.4"></script>
 </body>
 </html>
