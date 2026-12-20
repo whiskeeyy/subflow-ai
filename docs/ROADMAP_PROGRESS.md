@@ -11,7 +11,7 @@ Tài liệu tổng hợp trạng thái thực tế của toàn bộ các giai đ
 | **Giai đoạn 1** | Lõi AI, Vệ sinh Dead Code, Tài liệu & Agent Skills | ✅ Hoàn tất | **100%** |
 | **Giai đoạn 2** | Nâng cấp Giao diện Offline Studio (5 chặng) | ✅ Hoàn tất | **100%** |
 | **Giai đoạn 3** | Hardening Backend `v2.1.1` & Bộ kiểm thử `pytest` | ✅ Hoàn tất | **100%** |
-| **Giai đoạn 4** | Đóng gói & Phát hành `v2.1.1` (PyInstaller / Inno Setup) | ⬜ Chờ lệnh người dùng | **0%** |
+| **Giai đoạn 4** | Đóng gói & Phát hành `v2.1.1` (PyInstaller / Inno Setup) | ✅ Hoàn tất | **100%** |
 | **Giai đoạn 5** | Lộ trình `v2.2` — Mở rộng Tính năng | ⬜ Dự kiến | **0%** |
 
 ### Chỉ số chất lượng hiện tại
@@ -59,12 +59,14 @@ Tài liệu tổng hợp trạng thái thực tế của toàn bộ các giai đ
 
 ---
 
-### Giai đoạn 4 — Đóng gói & Phát hành `v2.1.1` (`⬜ Chờ lệnh người dùng`)
-> **Lưu ý quy tắc**: Tuyệt đối không tự ý chạy `pyinstaller`, `ISCC.exe`, hoặc `build_app.bat` trừ khi người dùng yêu cầu trực tiếp.
+### Giai đoạn 4 — Đóng gói & Phát hành `v2.1.1` (`100% ✅`)
+> **Lưu ý quy tắc**: Đóng gói đã được thực hiện theo lệnh trực tiếp từ người dùng. Không tự ý chạy lại `pyinstaller`, `ISCC.exe`, hoặc `build_app.bat` khi không có yêu cầu mới.
 
-- [ ] Đồng bộ phiên bản (`2.1.1`) trên `backend/app.py`, `installer.iss`, `SubFlowAI.spec` (nếu người dùng yêu cầu bump version).
-- [ ] Chạy `preflight_check.py` lần cuối trước khi đóng gói.
-- [ ] Đóng gói bản Desktop (`SubFlowAI.exe`) và bộ cài (`SubFlowAI_Setup_v2.1.1.exe`) qua PyInstaller + Inno Setup khi có lệnh trực tiếp từ người dùng.
+- [x] Đồng bộ phiên bản `2.1.1` trên `backend/app.py`, `installer.iss`, `main_desktop.py`, `frontend/index.html`, `build_app.bat`, `README.md`, `docs/USER_GUIDE.md` và `tests/test_storage_and_batch.py`.
+- [x] Chạy `pytest tests/ -v` (`29/29 passed`) và `preflight_check.py` (`0 FAIL, 0 WARN`, `Version strings aligned across backend/installer/UI/README (2.1.1 / 2.1.1)`) trước khi đóng gói.
+- [x] Đóng gói bản Desktop và bộ cài đặt `v2.1.1` qua PyInstaller (`SubFlowAI.spec`) + Inno Setup 6 (`installer.iss`), kiểm tra sạch secret (`0` tệp `.env*` trong `dist\SubFlowAI`):
+  - **Portable Executable**: `dist\SubFlowAI\SubFlowAI.exe` (`19,891,126` bytes / `18.97 MB`, SHA256: `0A3006308F4CD119B8059AE2D7ED91F65F90CB49E31BF77CE4A66F924E432B2F`)
+  - **Windows Installer**: `dist_installer\SubFlowAI_Setup_v2.1.1.exe` (`192,762,656` bytes / `183.83 MB`, SHA256: `41D08EFE616AFF65E7DBA40981B9F54517A2F0544E3D347A1E8A05938C21E5E6`)
 
 ---
 

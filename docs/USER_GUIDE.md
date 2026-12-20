@@ -151,7 +151,7 @@ Dùng một trong các cách sau rồi mở trình duyệt tại `http://localho
 ```
 Kết quả đầu ra:
 - Bản Portable: `dist\SubFlowAI\SubFlowAI.exe`
-- Bộ cài đặt Windows: `dist_installer\SubFlowAI_Setup_v2.1.exe`
+- Bộ cài đặt Windows: `dist_installer\SubFlowAI_Setup_v2.1.1.exe`
 
 **Cách 2 — Đóng gói thủ công từng bước (PowerShell 5.1)**:
 ```powershell
@@ -164,7 +164,7 @@ Kết quả đầu ra:
 
 ### 5.3. Cách sử dụng bản đóng gói
 - **Bản Portable (`dist\SubFlowAI\SubFlowAI.exe`)**: Chạy trực tiếp `SubFlowAI.exe`. **Lưu ý**: Giữ nguyên toàn bộ thư mục `dist\SubFlowAI\` (bao gồm `_internal\`), không tách rời file `.exe` ra chỗ khác.
-- **Bản Installer (`dist_installer\SubFlowAI_Setup_v2.1.exe`)**: Chạy với quyền Administrator để cài vào `C:\Program Files\SubFlow AI`. Khi cài đè hoặc gỡ cài đặt, toàn bộ cấu hình/model (`%APPDATA%\SubFlowAI`) và video đã xuất (`%USERPROFILE%\Videos\SubFlowAI`) đều được **bảo toàn**.
+- **Bản Installer (`dist_installer\SubFlowAI_Setup_v2.1.1.exe`)**: Chạy với quyền Administrator để cài vào `C:\Program Files\SubFlow AI`. Khi cài đè hoặc gỡ cài đặt, toàn bộ cấu hình/model (`%APPDATA%\SubFlowAI`) và video đã xuất (`%USERPROFILE%\Videos\SubFlowAI`) đều được **bảo toàn**.
 
 ---
 

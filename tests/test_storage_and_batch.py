@@ -304,6 +304,6 @@ def test_installer_preserves_user_data_and_version():
     text = installer_path.read_text(encoding="utf-8")
 
     assert 'Type: filesandordirs; Name: "{app}\\*"' not in text
-    assert '#define MyAppVersion "2.1"' in text
+    assert '#define MyAppVersion "2.1.1"' in text
     assert r"%APPDATA%\SubFlowAI" in text
     assert r"%USERPROFILE%\Videos\SubFlowAI" in text

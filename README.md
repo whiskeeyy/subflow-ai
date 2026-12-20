@@ -9,10 +9,10 @@
 Bóc tách phụ đề ngoại tuyến bằng `faster-whisper`, chuyển ngữ theo lô chống chặn 3 tầng, hiệu đính trực quan theo khung hình và nhúng Hardsub giữ nguyên 100% âm thanh gốc.
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v2.1-14B8A6?style=flat-square&labelColor=181A1F" alt="Version v2.1" />
+  <img src="https://img.shields.io/badge/Version-v2.1.1-14B8A6?style=flat-square&labelColor=181A1F" alt="Version v2.1.1" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64)-ECEEF2?style=flat-square&labelColor=181A1F&logo=windows" alt="Windows 10/11" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&labelColor=181A1F&logo=python&logoColor=white" alt="Python 3.10+" />
-  <img src="https://img.shields.io/badge/Backend-FastAPI%202.1.0-009688?style=flat-square&labelColor=181A1F&logo=fastapi&logoColor=white" alt="FastAPI 2.1.0" />
+  <img src="https://img.shields.io/badge/Backend-FastAPI%202.1.1-009688?style=flat-square&labelColor=181A1F&logo=fastapi&logoColor=white" alt="FastAPI 2.1.1" />
   <img src="https://img.shields.io/badge/Media-FFmpeg%20NVENC%20%2B%20Libass-22C58B?style=flat-square&labelColor=181A1F&logo=ffmpeg&logoColor=white" alt="FFmpeg NVENC + Libass" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-969DAB?style=flat-square&labelColor=181A1F" alt="MIT License" /></a>
 </p>
@@ -35,7 +35,7 @@ Bóc tách phụ đề ngoại tuyến bằng `faster-whisper`, chuyển ngữ t
 
 **SubFlow AI** là ứng dụng Desktop cục bộ dành cho Video Editor, Content Creator và đội ngũ sản xuất video ngắn (**Douyin, TikTok, Reels, YouTube Shorts**). Thay vì phải chuyển tệp qua 4–5 công cụ rời rạc, SubFlow AI gom toàn bộ quy trình hậu kỳ phụ đề vào một bàn dựng **Human-in-the-Loop** duy nhất: AI tự động gánh 80% khối lượng bóc băng & dịch thô, con người tinh chỉnh câu chữ và mốc mili-giây trực tiếp trên khung hình tham chiếu trước khi xuất bản.
 
-| Khâu xử lý | Quy trình thủ công rời rạc | SubFlow AI Studio (`v2.1`) |
+| Khâu xử lý | Quy trình thủ công rời rạc | SubFlow AI Studio (`v2.1.1`) |
 | :--- | :--- | :--- |
 | **1. Bóc tách giọng nói** | Xuất audio, tải lên dịch vụ cloud giới hạn phút hoặc tốn phí API | Chạy **100% ngoại tuyến** qua `faster-whisper` tại máy, không giới hạn thời lượng |
 | **2. Dịch phụ đề** | Copy/paste từng đoạn dễ lệch timestamp hoặc dính lỗi chặn `HTTP 429` | **Bracket-Tagged Batching** (25 câu/lô) + dự phòng 3 tầng, giữ nguyên 100% mốc thời gian |
@@ -148,7 +148,7 @@ Sau đó mở trình duyệt tại `http://localhost:8000`.
 ```text
 subflow-ai/
 ├── backend/
-│   ├── app.py                  # FastAPI v2.1.0 entrypoint, 16 REST APIs, WebSocket & Static Mounts
+│   ├── app.py                  # FastAPI v2.1.1 entrypoint, 16 REST APIs, WebSocket & Static Mounts
 │   ├── config.py               # Bộ giải quyết đường dẫn dev/PyInstaller & tự nạp ffmpeg_bin vào PATH
 │   ├── settings_manager.py     # Quản lý %APPDATA%\SubFlowAI\settings.json & chẩn đoán GPU/cuBLAS
 │   ├── model_downloader.py     # Tải model Whisper ngoại tuyến (HuggingFace / hf-mirror, Range resume)
@@ -185,7 +185,7 @@ subflow-ai/
 ├── ffmpeg_bin/                 # Thư mục đặt ffmpeg.exe & ffprobe.exe khi đóng gói bản độc lập
 ├── main_desktop.py             # Entrypoint ứng dụng Windows Desktop (PyWebView + cổng động)
 ├── SubFlowAI.spec              # Cấu hình đóng gói PyInstaller (--onedir windowed, không kèm .env)
-├── installer.iss               # Kịch bản Inno Setup 6 tạo bộ cài SubFlowAI_Setup_v2.1.exe
+├── installer.iss               # Kịch bản Inno Setup 6 tạo bộ cài SubFlowAI_Setup_v2.1.1.exe
 ├── build_app.bat               # Script tự động hóa đóng gói 2 bước (PyInstaller + Inno Setup)
 ├── run.bat / run.ps1           # Script khởi chạy nhanh chế độ Web Server cục bộ
 ├── AGENTS.md                   # Quy tắc vận hành cốt lõi cho AI coding agents
@@ -207,7 +207,7 @@ Dự án hỗ trợ biên dịch thành ứng dụng Windows 64-bit độc lập
    .\build_app.bat
    ```
    - **Bước 1 (PyInstaller)**: Xuất bản chạy trực tiếp tại `dist\SubFlowAI\SubFlowAI.exe` (chế độ cửa sổ gốc không hiện CMD, không đóng gói tệp `.env`).
-   - **Bước 2 (Inno Setup)**: Đóng gói thành bộ cài đặt tiêu chuẩn tại `dist_installer\SubFlowAI_Setup_v2.1.exe`.
+   - **Bước 2 (Inno Setup)**: Đóng gói thành bộ cài đặt tiêu chuẩn tại `dist_installer\SubFlowAI_Setup_v2.1.1.exe`.
 4. Toàn bộ cấu hình và mô hình AI tải về khi sử dụng được lưu tách biệt tại `%APPDATA%\SubFlowAI\`.
 
 ---

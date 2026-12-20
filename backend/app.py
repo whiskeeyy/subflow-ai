@@ -28,7 +28,7 @@ from backend.model_downloader import model_downloader
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("backend.app")
 
-app = FastAPI(title="SubFlow AI", version="2.1.0")
+app = FastAPI(title="SubFlow AI", version="2.1.1")
 
 app.add_middleware(
     CORSMiddleware,
