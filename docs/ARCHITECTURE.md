@@ -1,6 +1,6 @@
 # SubFlow AI — Kiến Trúc Hệ Thống Phân Lớp & Cấu Trúc Module
 
-Tài liệu mô tả kiến trúc kỹ thuật thực tế của **SubFlow AI (v2.1 Desktop)** theo mô hình phân lớp 5 tầng, cấu trúc thư mục/module và cơ chế xử lý cốt lõi.
+Tài liệu mô tả kiến trúc kỹ thuật thực tế của **SubFlow AI (v2.2 Desktop)** theo mô hình phân lớp 5 tầng, cấu trúc thư mục/module và cơ chế xử lý cốt lõi.
 
 ---
 
@@ -15,24 +15,24 @@ flowchart TB
         Shell --> UI --> JS
     end
 
-    subgraph L2 ["Layer 2: Interface & Transport Layer (FastAPI v2.1.0)"]
-        REST["REST Endpoints (/api/upload, /api/batch/*, /api/settings*, /api/models*, /api/history, /api/re-render, /api/pipeline/cancel)"]
-        WS["WebSocket Duplex (/ws/process)"]
+    subgraph L2 ["Layer 2: Interface & Transport Layer (FastAPI v2.2.0)"]
+        REST["REST Endpoints (/api/upload, /api/batch/*, /api/settings*, /api/models*, /api/history*, /api/tasks/*/retranslate, /api/re-render, /api/pipeline/cancel)"]
+        WS["WebSocket Duplex (/ws/process + run_options)"]
         Static["Dynamic /outputs FileResponse + Static / -> frontend/"]
     end
 
     subgraph L3 ["Layer 3: Application & Orchestration Layer"]
-        FSM["VideoRepurposePipeline (2-Phase Human-in-the-Loop FSM + Instant Cancel)"]
-        BM["BatchManager (asyncio.Queue + asyncio.Lock _render_lock)"]
+        FSM["VideoRepurposePipeline (2-Phase Human-in-the-Loop FSM + run_options + Instant Cancel)"]
+        BM["BatchManager (asyncio.Queue + _render_lock + Batch Cancel + run_options)"]
         MD["ModelDownloader (HuggingFace / hf-mirror + HTTP Range Resume)"]
-        SM["SettingsManager (Atomic JSON + Hardware/cuBLAS Diagnostics)"]
-        HS["HistoryStore (dynamic output_dir/history.json, tối đa 50 dự án)"]
+        SM["SettingsManager (Atomic JSON + Glossary Merge + Hardware/cuBLAS Diagnostics)"]
+        HS["HistoryStore (dynamic output_dir/history.json, .history_dismissed.json tombstone, tối đa 50 dự án)"]
     end
 
     subgraph L4 ["Layer 4: Domain Processing Tasks Layer"]
         T1["extract_task.py (FFmpeg 16kHz Mono MP3 + CREATE_NO_WINDOW)"]
-        T2["transcribe_task.py (faster-whisper Lazy Cache + CUDA->CPU Runtime Fallback)"]
-        T3["translate_task.py (Bracket-Tagged Batch 25 cues + has_cjk + 3-Tier Fallback / OpenAI)"]
+        T2["transcribe_task.py (faster-whisper Lazy Cache + run_options + CUDA->CPU Runtime Fallback)"]
+        T3["translate_task.py (Free Engine v2.2: Context Group + Proportional Split + Glossary + Post-process + Retranslate / OpenAI)"]
         T4["merge_task.py (FFmpeg Hardsub ASS + cwd=task_dir + ffprobe Audio Codec Check + NVENC->libx264)"]
     end
 
@@ -78,23 +78,23 @@ flowchart TB
 d:\DVRT/
 ├── backend/
 │   ├── __init__.py
-│   ├── app.py                  # FastAPI v2.1.0 entrypoint, REST APIs, WebSocket /ws/process & static mounts
+│   ├── app.py                  # FastAPI v2.2.0 entrypoint, REST APIs, WebSocket /ws/process & static mounts
 │   ├── config.py               # Resolver đường dẫn bundle (dev/PyInstaller), tự thêm ffmpeg_bin vào PATH, đọc .env
-│   ├── settings_manager.py     # Đọc/ghi %APPDATA%\SubFlowAI\settings.json, chẩn đoán GPU/cuBLAS/NVENC
+│   ├── settings_manager.py     # Đọc/ghi %APPDATA%\SubFlowAI\settings.json (atomic glossary merge), chẩn đoán GPU/cuBLAS/NVENC
 │   ├── model_downloader.py     # Quản lý catalog model Whisper, tải chunked có HTTP Range resume & hf-mirror
-│   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue) & khóa render (_render_lock)
-│   ├── history_store.py        # Quản lý metadata lịch sử dự án (đọc/ghi động history.json theo settings_manager.get_output_dir(), tối đa 50 mục)
+│   ├── batch_manager.py        # Hàng đợi Batch (asyncio.Queue), _render_lock, Batch Cancel & run_options
+│   ├── history_store.py        # Quản lý metadata lịch sử dự án (history.json động, .history_dismissed.json tombstone, tối đa 50 mục)
 │   ├── workflows/
 │   │   ├── __init__.py
-│   │   └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2) & proc.kill()
+│   │   └── video_pipeline.py   # State Machine 2 pha (Phase 1 -> ACTION_REQUIRED -> Phase 2), run_options & proc.kill()
 │   └── tasks/
 │       ├── __init__.py
 │       ├── extract_task.py     # FFmpeg tách audio 16kHz Mono MP3 (CREATE_NO_WINDOW)
-│       ├── transcribe_task.py  # faster-whisper lazy cache, phát quote live & runtime CUDA->CPU fallback
-│       ├── translate_task.py   # Bracket-Tagged Batching (25 câu), has_cjk, fallback 3 tầng & OpenAI
+│       ├── transcribe_task.py  # faster-whisper lazy cache, run_options, phát quote live & runtime CUDA->CPU fallback
+│       ├── translate_task.py   # Free Engine v2.2: gom ngữ cảnh, tách tỷ lệ, hậu xử lý VI, Glossary, Retranslate & OpenAI
 │       └── merge_task.py       # FFmpeg burn hardsub ASS (cwd=task_dir + relative sub name), kiểm tra codec âm thanh qua ffprobe, NVENC/libx264 fallback
 ├── frontend/
-│   ├── index.html              # Shell HTML, Navbar, 2 Workspaces (Single/Batch), Editor, Settings, Wizard, Modals
+│   ├── index.html              # Shell HTML (cache-buster ?v=3.5), Navbar, Quick Run Bar, 2 Workspaces, Editor, Settings, Wizard, Modals
 │   ├── css/
 │   │   ├── tokens.css          # Design tokens (charcoal + Playhead Teal #14B8A6, font Segoe UI / Cascadia Mono)
 │   │   ├── utilities.css       # Utility class cục bộ thay Tailwind CDN (100% offline)
@@ -115,9 +115,11 @@ d:\DVRT/
 │       ├── wizard.js           # First-Run Onboarding Wizard tự động bật khi máy chưa có model Whisper, hỗ trợ Escape & dùng chung showToast
 │       ├── ui_dialog.js        # Studio Error/Confirm Modals (phân lớp phím Escape) & hệ thống Toast thống nhất duy nhất (#toastContainer, chống XSS)
 │       └── utils.js            # Parse/serialize SRT, convert sang WebVTT, chuyển màu Hex <-> ASS BGR
-├── tests/                      # Bộ kiểm thử tự động pytest (29 tests cô lập APPDATA & output_dir)
-│   ├── test_storage_and_batch.py # 16 tests: SettingsManager, DEFAULT_OUTPUTS_DIR, HistoryStore động, BatchManager.update_task_srt
-│   └── test_api_and_tasks.py   # 13 tests: /outputs FileResponse, /api/open-folder, WS task_id, API key priority, merge_task ffprobe/cwd
+├── tests/                      # Bộ kiểm thử tự động pytest (57 tests cô lập APPDATA & output_dir)
+│   ├── test_storage_and_batch.py   # 16 tests: SettingsManager, DEFAULT_OUTPUTS_DIR, HistoryStore động, BatchManager.update_task_srt
+│   ├── test_api_and_tasks.py       # 13 tests: /outputs FileResponse, /api/open-folder, WS task_id, API key priority, merge_task ffprobe/cwd
+│   ├── test_translate_v22.py       # 13 tests: Context grouping, proportional split, VI post-processing, Glossary, retranslate_srt
+│   └── test_history_and_runopts.py # 15 tests: History reconcile/interrupted/delete+tombstone, unified/batch cancel, run_options validation
 ├── .agents/
 │   └── skills/                 # 5 skill nội bộ subflow-* + 3 community skills (frontend-design, test-driven-development, systematic-debugging)
 ├── ffmpeg_bin/                 # FFmpeg & FFprobe bundled cho bản Desktop độc lập
@@ -181,22 +183,28 @@ stateDiagram-v2
 - **Runtime CUDA $\rightarrow$ CPU Fallback**: Trong quá trình `transcribe()`, nếu bắt gặp ngoại lệ liên quan đến `cublas`, `cuda`, hoặc `cudnn`, hàm `_execute_transcribe` tự động giải phóng model CUDA, khởi tạo lại trên `cpu` (`compute_type="int8"`) và chạy lại ngay lập tức không làm gián đoạn tác vụ.
 - **Định dạng SRT**: Xuất mốc `HH:MM:SS,mmm` với làm tròn millisecond chuẩn xác (`round()`).
 
-### 4.2. Công Cụ Dịch Thuật Chống Chặn & Dự Phòng 3 Tầng (`backend/tasks/translate_task.py`)
-Thay vì bắn hàng loạt request đơn lẻ dễ bị Google chặn `HTTP 429 Too Many Requests`, engine dịch thuật áp dụng kiến trúc gom lô và kiểm soát chất lượng:
-1. **Bracket-Tagged Batching (`chunk_size = 25`)**:
-   - Đánh số từng câu phụ đề trong lô theo dạng `[0] câu 1\n[1] câu 2...` và gửi qua endpoint `https://clients5.google.com/translate_a/t?client=dict-chrome-ex`.
-   - Google Translate nhận diện cấu trúc danh sách đánh số nên giữ nguyên mốc `[idx]` và không gộp nhầm các câu thoại ngắn.
-   - Tách kết quả bằng biểu thức chính quy `r"\[(\d+)\]\s*(.*?)(?=\s*\[\d+\]|\Z)"` (`re.DOTALL`).
-2. **Hậu kiểm Ký tự Tượng hình (`has_cjk`) & Fallback 3 Tầng**:
-   - Sau mỗi lô, từng câu được kiểm tra bằng `has_cjk()` (phạm vi Unicode `\u4e00–\u9fff`).
-   - Nếu câu nào bị thiếu hoặc vẫn còn sót chữ Hán, `translate_single_google()` tự động dịch lại đơn lẻ qua 3 tầng dự phòng:
-     - **Tier 1**: `clients5.google.com/translate_a/t` (đơn lẻ)
-     - **Tier 2**: `translate.googleapis.com/translate_a/single?client=gtx`
-     - **Tier 3**: `MyMemoryTranslator(source="zh-CN", target="vi-VN")` (thư viện `deep_translator`)
-3. **Tùy chọn OpenAI GPT-4o mini**: Nếu cài đặt `translation.engine == "openai"` và có API Key bắt đầu bằng `sk-`, hệ thống gọi `gpt-4o-mini` để dịch theo ngữ cảnh, tự động fallback về engine miễn phí nếu gặp lỗi API.
+### 4.2. Công Cụ Dịch Thuật Miễn Phí v2.2, Glossary & Dịch Lại (`backend/tasks/translate_task.py`)
+Engine dịch thuật v2.2 nâng cấp chất lượng bản dịch tự nhiên trong khi bảo toàn **100% số thứ tự và mốc thời gian SRT** (`parse_srt_blocks` / `serialize_srt_blocks`):
+1. **Gom Ngữ Cảnh Câu (`group_cues_by_context`)**:
+   - Trước khi dịch, gom các cue liền kề bị Whisper cắt mảnh dựa trên dấu kết thúc câu (`。`, `！`, `？`, `!`, `?`, `；`, `;`, `…`), khoảng nghỉ giữa hai cue (`<= 0.8s`), giới hạn tối đa `4` cue và `120` ký tự mỗi nhóm.
+2. **Bảo Vệ Thuật Ngữ (Glossary — `settings.translation.glossary`)**:
+   - Người dùng cấu hình từ điển `{ "từ_gốc": "từ_đích" }` tại Settings Tab 4 (`#settingTransGlossary`, thay thế nguyên tử trong `SettingsManager._deep_merge`).
+   - Thay thế từ khóa theo thứ tự dài nhất trước bằng placeholder `ZXGLOSS{n}XZ`, sau khi dịch khôi phục lại không phân biệt hoa thường (kèm fallback phía đích).
+3. **Bracket-Tagged Batching, Tách Tỷ Lệ & Fallback 3 Tầng**:
+   - Gửi các nhóm câu qua `clients5.google.com/translate_a/t?client=dict-chrome-ex` với thẻ `[idx]`.
+   - `split_translation_to_cues()` tách bản dịch của nhóm về đúng từng cue gốc theo tỷ lệ độ dài văn bản nguồn, ưu tiên ngắt tại dấu mệnh đề; nếu số từ `<` số cue hoặc còn cue rỗng/sót chữ Hán (`has_cjk()`), tự động fallback sang dịch đơn lẻ từng cue qua `translate_single_google()` 3 tầng (`clients5.google.com` $\rightarrow$ `googleapis GTX` $\rightarrow$ `MyMemoryTranslator`).
+4. **Hậu Xử Lý Tiếng Việt (`postprocess_vietnamese_subtitle`)**:
+   - Chuyển dấu câu CJK sang Latin tương đương, chuẩn hóa khoảng trắng (bảo toàn số thập phân, mốc giờ, dấu `...`), dọn dấu câu/ngoặc thừa và chỉ viết hoa đầu câu khi là đầu nhóm (`is_group_start`).
+5. **Dịch Lại Linh Hoạt (`retranslate_srt`) & Tùy Chọn OpenAI**:
+   - Hỗ trợ `mode="all"` và `mode="cues"` (đối chiếu ngữ cảnh từ `sub_chinese.srt` theo timestamp overlap, fallback theo chỉ số câu rồi văn bản hiện tại).
+   - Nếu cấu hình `translation.engine == "openai"` và có API Key bắt đầu bằng `sk-`, gọi `gpt-4o-mini` và tự động fallback về engine miễn phí nếu gặp lỗi API.
 
-### 4.3. Interactive Cue Cards & Live Preview (`frontend/js/editor.js`, `player.js`)
+### 4.3. Interactive Cue Cards, Studio Quality Bar & Live Preview (`frontend/js/editor.js`, `player.js`)
 - **Live Sync Overlay**: Lắng nghe sự kiện `timeupdate` của `<video id="previewPlayer">`, so khớp `currentTime` với mảng cue đã parse từ SRT và cập nhật chữ lên `#subOverlay` theo đúng phông, màu sắc, cỡ chữ và tỷ lệ lề đáy `%`.
+- **Studio Quality Bar (`#studioQualityBar`) & Cue Badges**:
+  - Thanh kiểm tra chất lượng đầu Editor hiển thị chip nhảy nhanh đến các câu còn sót chữ Hán (`Sót chữ Hán`) hoặc tốc độ đọc cao (`>20 ch/s`).
+  - Từng Cue Card hiển thị badge inline: `CJK` (màu cảnh báo đỏ) và `XX.X ch/s` (cảnh báo vàng `>20`, đỏ `>26`).
+  - Hỗ trợ nút **Dịch lại** trên từng thẻ câu và **Dịch lại toàn bộ** trên thanh công cụ gọi `POST /api/tasks/{task_id}/retranslate`.
 - **Click-to-Pause**: Khi nhấp vào một thẻ câu hoặc bấm sửa nội dung, video nhảy đến `startSec + 0.05s` và tự động gọi `video.pause()` để người dùng đối chiếu khung hình.
 - **Tăng/giảm Thời gian (`±0.1s`)**: Hỗ trợ nút bấm hoặc phím mũi tên `↑`/`↓` trực tiếp trên các ô `Start` / `End` (định dạng `MM:SS.d`).
 - **Chèn câu Thông minh (`➕ Thêm`)**:
@@ -224,7 +232,8 @@ Thay vì bắn hàng loạt request đơn lẻ dễ bị Google chặn `HTTP 429
 - Tải 4 tệp cốt lõi (`config.json`, `model.bin`, `tokenizer.json`, `vocabulary.txt`) từ `huggingface.co/Systran/faster-whisper-<id>`, tự động chuyển sang `hf-mirror.com` nếu lỗi kết nối.
 - Hỗ trợ nối tiếp tải dở bằng header `Range: bytes=<offset>-`, tải theo chunk `128 KB`, ghi vào thư mục tạm `<model_dir>.downloading` và đổi tên nguyên tử sang `whisper-<id>` khi hoàn tất đủ các tệp.
 
-### 4.7. Thực Thi Ngầm, Hủy Tức Thì & Studio Dialogs
+### 4.7. Thực Thi Ngầm, Hủy Tức Thì Hợp Nhất, Per-Run Overrides & Studio Dialogs
 - **Zero CMD Popup**: Mọi lời gọi `ffmpeg.exe`, `ffprobe.exe`, `nvidia-smi`, hay PowerShell Browse Folder trên Windows đều gắn cờ `subprocess.CREATE_NO_WINDOW`.
-- **Instant Cancel**: Frontend gửi đồng thời `{"action": "CANCEL"}` qua WebSocket và `POST /api/pipeline/cancel`. Backend đặt cờ `self._cancelled = True` (ngắt vòng lặp Whisper/Translate) và gọi `self._active_proc.kill()` để dừng FFmpeg ngay lập tức.
-- **Studio Dialogs (`frontend/js/ui_dialog.js`)**: Thay thế `alert`/`confirm` mặc định của trình duyệt bằng `StudioErrorModal` (kèm hộp gợi ý khắc phục và traceback đóng mở được), `StudioConfirmModal`, và hệ thống Toast nổi tại góc trên bên phải (`#toastContainer`, `top-4 right-4`) hỗ trợ 4 mức `'info' | 'success' | 'warning' | 'error'`.
+- **Unified Instant Cancel (Single + Batch)**: Frontend gửi `{"action": "CANCEL"}` qua WebSocket và/hoặc `POST /api/pipeline/cancel` (hoặc `POST /api/batch/task/{task_id}/cancel`). Backend đặt cờ hủy, gọi `proc.kill()` với FFmpeg đang chạy và giữ nguyên trạng thái `"cancelled"` trong cả hàng đợi lẫn `history.json`.
+- **Per-Run Overrides (`run_options`)**: Quick Run Bar ở Single và Batch gửi `run_options` (`whisper_model`, `language`, `translation_engine`) kèm theo tác vụ mà không ghi đè `settings.json`.
+- **Studio Dialogs (`frontend/js/ui_dialog.js`)**: Thay thế `alert`/`confirm` mặc định của trình duyệt bằng `StudioErrorModal` (kèm hộp gợi ý khắc phục và traceback đóng mở được), `StudioConfirmModal` (hỗ trợ `showConfirmWithOption` có checkbox tùy chọn như xóa thư mục trên ổ đĩa), và hệ thống Toast nổi tại góc trên bên phải (`#toastContainer`, `top-4 right-4`) hỗ trợ 4 mức `'info' | 'success' | 'warning' | 'error'`.

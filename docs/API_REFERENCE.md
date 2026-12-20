@@ -1,6 +1,6 @@
 # SubFlow AI — Đặc Tả Giao Thức API & WebSocket (API Reference)
 
-Tài liệu này cung cấp chi tiết toàn bộ các điểm cuối **REST API** và giao thức **WebSocket thời gian thực** khớp với mã nguồn `backend/app.py` (v2.1.0).
+Tài liệu này cung cấp chi tiết toàn bộ các điểm cuối **REST API** và giao thức **WebSocket thời gian thực** khớp với mã nguồn `backend/app.py` (v2.2.0).
 
 ---
 
@@ -33,6 +33,7 @@ Tiếp nhận nhiều tệp video cùng lúc và tự động đưa vào hàng �
 - **Content-Type**: `multipart/form-data`
 - **Tham số Request**:
   - `files`: Danh sách các tệp video.
+  - `run_options` *(tùy chọn, Form field dạng chuỗi JSON)*: Ghi đè cấu hình tạm thời cho riêng lần chạy này (không ghi đè `settings.json`). Hỗ trợ các khóa tùy chọn: `whisper_model` (`tiny|base|small|medium|large-v1|large-v2|large-v3`), `language` (`zh|auto`), `translation_engine` (`google_gtx|openai`). Trả lỗi `400 Bad Request` nếu JSON lỗi hoặc giá trị không hợp lệ.
 - **Phản hồi thành công (`200 OK`)**:
   ```json
   {
@@ -87,6 +88,25 @@ Truy vấn trạng thái và tiến độ xử lý của toàn bộ các video t
       "error": null
     }
   ]
+  ```
+
+*(Giá trị hợp lệ của `status`: `"pending" | "processing" | "waiting_review" | "rendering" | "done" | "cancelled" | "error"`).*
+
+---
+
+### 1.3b. Hủy Tác Vụ Trong Hàng Đợi (Batch Cancel)
+Hủy một tác vụ đang ở trạng thái `pending`, `processing` hoặc `rendering` trong `BatchManager`. Nếu đang chạy FFmpeg render sẽ gọi `kill()` tiến trình con ngay lập tức và giữ nguyên trạng thái `"cancelled"` (không bị ghi đè sang `waiting_review` hay `error`).
+
+- **URL**: `/api/batch/task/{task_id}/cancel`
+- **Phương thức**: `POST`
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "task_id": "task_1a2b3c4d",
+    "cancelled": true,
+    "message": "Đã hủy tác vụ trong hàng đợi."
+  }
   ```
 
 ---
@@ -232,7 +252,9 @@ Dùng để nhúng lại phụ đề sau khi chỉnh sửa trên Editor mà khô
 ---
 
 ### 1.9. Lịch Sử Dự Án (Project History)
-Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` để hiển thị trên History Drawer.
+Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` để hiển thị trên History Drawer. Endpoint tự động đối chiếu với các tác vụ đang chạy thực tế trên Single (`active_pipelines`) và Batch (`batch_manager.get_active_task_ids()`):
+- Các mục đang có `status: "processing"` nhưng không còn chạy thực tế sẽ được trả về dưới trạng thái `"status": "interrupted"` (`"Bị gián đoạn"`).
+- Mỗi mục trả về bổ sung cờ `"is_active": bool` và `"has_srt": bool` (cho phép mở nút *Chỉnh sửa* khi `done || has_srt`).
 
 - **URL**: `/api/history`
 - **Phương thức**: `GET`
@@ -243,7 +265,9 @@ Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` đ�
       "task_id": "task_1a2b3c4d",
       "filename": "video_sample.mp4",
       "status": "done",
-      "created_date": "2026-12-16",
+      "is_active": false,
+      "has_srt": true,
+      "created_date": "2026-12-20",
       "date": "Hôm nay",
       "time": "14:32",
       "video_url": "/outputs/task_1a2b3c4d/video_goc.mp4",
@@ -251,6 +275,29 @@ Lấy danh sách tối đa **50 dự án gần nhất** từ `history.json` đ�
       "final_video_url": "/outputs/task_1a2b3c4d/final_video.mp4"
     }
   ]
+  ```
+
+---
+
+### 1.9b. Xóa Dự Án Khỏi Lịch Sử (Delete History Item)
+Xóa một dự án khỏi `history.json`, hỗ trợ tùy chọn xóa luôn thư mục video & phụ đề trên ổ đĩa.
+- **Bảo vệ an toàn**: Xác thực `task_id` chống path traversal bằng `Path.is_relative_to()` (trả `400 Bad Request` nếu không an toàn, `404 Not Found` nếu không tồn tại).
+- Nếu tác vụ đang chạy, hệ thống tự động hủy tác vụ trước khi xóa.
+- Khi `delete_files=false`: ghi `task_id` vào tệp tombstone `outputs_dir/.history_dismissed.json` để cơ chế auto-discovery không khôi phục lại mục đã xóa.
+- Khi `delete_files=true`: xóa an toàn thư mục tác vụ trên ổ đĩa qua `shutil.rmtree()`.
+
+- **URL**: `/api/history/{task_id}`
+- **Phương thức**: `DELETE`
+- **Query Parameters**:
+  - `delete_files`: `true | false` (mặc định `false`).
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "task_id": "task_1a2b3c4d",
+    "deleted_files": true,
+    "message": "Đã xóa dự án khỏi lịch sử."
+  }
   ```
 
 ---
@@ -296,7 +343,10 @@ Truy vấn toàn bộ cấu hình hiện tại kết hợp kết quả tự đ�
       },
       "translation": {
         "engine": "google_gtx",
-        "api_key": ""
+        "api_key": "",
+        "glossary": {
+          "大佬": "cao thủ"
+        }
       },
       "subtitle_preset": {
         "color_bgr": "&H0000FFFF&",
@@ -411,8 +461,8 @@ Bắt đầu tải mô hình từ HuggingFace (fallback `hf-mirror.com`) trên d
 
 ---
 
-### 1.16. Hủy Tác Vụ Tức Thì (Instant Cancel Pipeline)
-Gửi tín hiệu dừng ngay lập tức tiến trình Phase 1 hoặc Phase 2 đang chạy trên WebSocket đơn lẻ.
+### 1.16. Hủy Tác Vụ Tức Thì Hợp Nhất (Unified Instant Cancel)
+Gửi tín hiệu dừng ngay lập tức cho tác vụ đang chạy trên **Single pipeline** (`active_pipelines`) hoặc **Batch queue** (`BatchManager`), đồng thời cập nhật trạng thái trong `history.json` sang `"cancelled"`.
 
 - **URL**: `/api/pipeline/cancel`
 - **Phương thức**: `POST`
@@ -424,7 +474,44 @@ Gửi tín hiệu dừng ngay lập tức tiến trình Phase 1 hoặc Phase 2 �
     "status": "success",
     "task_id": "task_a1b2c3d4",
     "cancelled": true,
+    "source": "single",
     "message": "Đã gửi tín hiệu hủy tác vụ."
+  }
+  ```
+*(Giá trị hợp lệ của `source`: `"single" | "batch" | "none"`).*
+
+---
+
+### 1.16b. Dịch Lại Phụ Đề Toàn Bộ Hoặc Theo Câu (Retranslate SRT)
+Dịch lại toàn bộ kịch bản (`mode="all"`) hoặc các câu cụ thể (`mode="cues"`) trực tiếp từ Studio Editor mà không cần chạy lại Whisper. Giữ nguyên 100% mốc thời gian gốc, ưu tiên đối chiếu ngữ cảnh từ `sub_chinese.srt` theo timestamp overlap (fallback theo chỉ số câu, rồi fallback văn bản hiện tại), áp dụng Glossary & hậu xử lý tiếng Việt v2.2, và lưu đè vào `sub_viet.srt`.
+
+- **URL**: `/api/tasks/{task_id}/retranslate`
+- **Phương thức**: `POST`
+- **Content-Type**: `application/json`
+- **Request Body**:
+  ```json
+  {
+    "mode": "cues",
+    "cue_indices": [2, 5],
+    "current_srt": "1\n00:00:00,000 --> 00:00:01,200\n...",
+    "engine": "google_gtx",
+    "glossary": {
+      "大佬": "cao thủ"
+    }
+  }
+  ```
+  *(Các trường `cue_indices`, `current_srt`, `engine`, `glossary` là tùy chọn).*
+- **Phản hồi thành công (`200 OK`)**:
+  ```json
+  {
+    "status": "success",
+    "task_id": "task_a1b2c3d4",
+    "mode": "cues",
+    "retranslated_indices": [2, 5],
+    "srt_content": "1\n00:00:00,000 --> 00:00:01,200\n...",
+    "cjk_remaining": 0,
+    "total_cues": 42,
+    "message": "Đã dịch lại thành công 2 câu phụ đề."
   }
   ```
 
@@ -475,8 +562,16 @@ Client                                      Server
 
 #### A. Khởi tạo quy trình (Init)
 ```json
-{ "task_id": "task_a1b2c3d4" }
+{
+  "task_id": "task_a1b2c3d4",
+  "run_options": {
+    "whisper_model": "small",
+    "language": "zh",
+    "translation_engine": "google_gtx"
+  }
+}
 ```
+*(Trường `run_options` là tùy chọn — chỉ áp dụng ghi đè cho lần chạy hiện tại và không làm thay đổi `settings.json`).*
 
 #### B. Xác nhận & Nhúng Phụ Đề (Resume With Script)
 ```json

@@ -26,12 +26,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Upload["Kéo thả / Chọn video (.mp4, .mov, .mkv)"] --> PostUp["POST /api/upload -> Nhận task_id"]
-    PostUp --> OpenWS["Mở WebSocket /ws/process & gửi {task_id}"]
-    OpenWS --> P1["Phase 1: Tách Audio (5%) -> Whisper STT (15-59%) -> Dịch Việt (60-79%)"]
+    Upload["Kéo thả / Chọn video (.mp4, .mov, .mkv) + tùy chọn Quick Run Bar (run_options)"] --> PostUp["POST /api/upload -> Nhận task_id"]
+    PostUp --> OpenWS["Mở WebSocket /ws/process & gửi {task_id, run_options?}"]
+    OpenWS --> P1["Phase 1: Tách Audio (5%) -> Whisper STT (15-59%) -> Dịch Việt v2.2 (60-79%)"]
     P1 -- "Tạm dừng ở 80%" --> ActionReq["Nhận ACTION_REQUIRED {srt_content, video_url}"]
-    ActionReq --> Studio["Mở Interactive Subtitle Editor + Live Video Preview"]
-    Studio --> Edit["Nghe/xem preview, bấm thẻ nhảy & pause, sửa chữ/time ±0.1s, Thêm/Tách/Gộp/Xóa, chỉnh Màu/Cỡ chữ/Lề đáy"]
+    ActionReq --> Studio["Mở Interactive Subtitle Editor + Studio Quality Bar (CJK/CPS) + Live Preview"]
+    Studio --> Edit["Nghe/xem preview, nhảy lỗi CJK/CPS, Dịch lại câu/toàn bộ, sửa chữ/time ±0.1s, Thêm/Tách/Gộp/Xóa, chỉnh Màu/Cỡ chữ/Lề đáy"]
     Edit --> ExportOpt{"Tải file mềm hoặc Nhúng?"}
     ExportOpt -- "Tải .SRT / .VTT" --> SaveSoft["Tải trực tiếp tệp phụ đề về máy"]
     ExportOpt -- "Xác nhận & Nhúng" --> SendP2["Gửi RESUME_WITH_SCRIPT qua WS (hoặc fallback POST /api/re-render)"]
@@ -59,9 +59,10 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    TabBatch["Chuyển Tab 'Hàng đợi'"] --> MultiDrop["Kéo thả 5-20 video -> POST /api/batch/upload"]
+    TabBatch["Chuyển Tab 'Hàng đợi'"] --> MultiDrop["Kéo thả 5-20 video (+ Quick Run Bar run_options) -> POST /api/batch/upload"]
     MultiDrop --> QueueRun["BatchManager chạy tuần tự Audio + Whisper + Dịch cho từng video"]
-    QueueRun --> PollBatch["UI poll GET /api/batch/status hiển thị badge từng video"]
+    QueueRun --> PollBatch["UI poll GET /api/batch/status hiển thị badge từng video (kèm nút Hủy)"]
+    PollBatch --> CancelBatch["Bấm 'Hủy' -> POST /api/batch/task/{task_id}/cancel (giữ trạng thái cancelled)"]
     PollBatch --> PickVideo["Click 'Duyệt / Sửa sub' trên 1 video waiting_review"]
     PickVideo --> EditBatch["Mở Editor (có thể xem & sửa từng câu)"]
     EditBatch --> RenderOne["Bấm 'Nhúng' -> Lưu SRT + POST /api/batch/render-task (Non-blocking)"]
@@ -73,11 +74,13 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    BtnHist["Bấm Tab 'Lịch sử'"] --> GetHist["GET /api/history -> Mở Drawer trượt phải"]
+    BtnHist["Bấm Tab 'Lịch sử'"] --> GetHist["GET /api/history (đối chiếu active -> gắn interrupted/is_active/has_srt)"]
     GetHist --> SearchHist["Gõ tìm kiếm theo tên file / task_id"]
     SearchHist --> ActionHist{"Chọn thao tác"}
     ActionHist -- "Xem lại" --> OpenResult["Nạp final_video.mp4 vào thẻ Kết quả"]
-    ActionHist -- "Chỉnh sửa" --> OpenEditor["Nạp video_goc.mp4 + sub_viet.srt vào Editor -> Re-render qua /api/re-render"]
+    ActionHist -- "Chỉnh sửa (done || has_srt)" --> OpenEditor["Nạp video_goc.mp4 + sub_viet.srt vào Editor -> Re-render qua /api/re-render"]
+    ActionHist -- "Hủy (active processing)" --> CancelHist["POST /api/pipeline/cancel -> Cập nhật trạng thái cancelled"]
+    ActionHist -- "Xóa" --> DeleteHist["showConfirmWithOption (tùy chọn xóa thư mục đĩa) -> DELETE /api/history/{task_id}?delete_files=..."]
 ```
 
 ### Flow 6: Quản Trị Cài Đặt & Tải Model (Settings Center 6 Tabs)
@@ -88,7 +91,8 @@ flowchart LR
     GetSet --> Tabs["Chuyển qua 6 Tabs: Lưu trữ | Mô hình AI | Phần cứng | Dịch thuật | Phụ đề mặc định | Hệ thống"]
     Tabs --> ModelAct["Tải thêm / Chọn mặc định / Xóa model AI cục bộ"]
     Tabs --> BrowseDir["Bấm 'Thay đổi...' -> POST /api/settings/browse-folder (Windows Picker)"]
-    Tabs --> SaveSet["Bấm 'Lưu Cài Đặt' -> POST /api/settings (Atomic JSON + cập nhật Hardware Pill)"]
+    Tabs --> GlossaryAct["Tab 4 Dịch thuật: chỉnh Glossary 'Từ gốc = Từ đích' (#settingTransGlossary)"]
+    Tabs --> SaveSet["Bấm 'Lưu Cài Đặt' -> POST /api/settings (Atomic JSON + cập nhật Hardware Pill & Quick Run Bar)"]
 ```
 
 ---
@@ -139,7 +143,7 @@ flowchart LR
 ```
 
 > **Ghi chú Workspace Video Đơn Lẻ**:
-> - **Media Ingest Deck** (`#singleWorkflowSection`): Dropzone hỗ trợ kéo-thả và bàn phím (`Enter`/`Space`), hiển thị chip tệp đã chọn (`#fileSelectedBadge`), nút CTA chính nền Playhead Teal `#14B8A6` chữ đậm tương phản cao (`#081312`).
+> - **Media Ingest Deck** (`#singleWorkflowSection`): Dropzone hỗ trợ kéo-thả và bàn phím (`Enter`/`Space`), hiển thị chip tệp đã chọn (`#fileSelectedBadge`), thanh **Quick Run Bar** gọn 1 hàng (chọn `Whisper Model` — model chưa tải đánh dấu `(chưa tải)` disabled, `Ngôn ngữ`, `Engine dịch`, nhãn `"Chỉ áp dụng lần chạy này"` / `"Đã tùy chỉnh lần chạy"` và nút `"Mặc định"`), cùng nút CTA chính nền Playhead Teal `#14B8A6` chữ đậm tương phản cao (`#081312`).
 > - **Live Telemetry Progress** (`#progressSection`): Thanh tiến độ phẳng màu Playhead Teal, ticker phụ đề live và chỉ số thời gian/tốc độ dạng chữ số thẳng hàng (`tabular-nums`).
 > - **Completed Export Card** (`#resultCard`): Hiện khi hoàn tất (`SUCCESS`) hoặc mở từ Lịch sử, có viền nhấn emerald trên cùng, trình phát video thành phẩm, nút quay lại chỉnh sửa/tải xuống và thanh đường dẫn đầu ra tích hợp nút **Mở thư mục** (`/api/open-folder`).
 > - **Studio Activity Log** (`#terminalLogs`): Bảng log kỹ thuật tối giản (không dùng chấm traffic-light kiểu macOS), render từng dòng log bằng DOM `createElement`/`textContent` an toàn chống XSS.
@@ -176,7 +180,9 @@ flowchart LR
 
 > **Ghi chú Interactive Subtitle Studio (`#srtEditorSection`)**:
 > - **Reference Video Monitor** (`#previewVideoWrapper`, `#previewPlayer`, `#subOverlay`): Nền tối `#0A0B0D` không padding (zero-letterboxing) giúp giữ chính xác tỷ lệ `bottom: %` và `fontSize` WYSIWYG so với đầu ra FFmpeg ASS.
-> - **Interactive Cue Cards** (`#cueCardsContainer`, `editor.js`, `player.js`):
+> - **Interactive Cue Cards & Studio Quality Bar** (`#studioQualityBar`, `#cueCardsContainer`, `editor.js`, `player.js`):
+>   - **Studio Quality Bar** hiển thị chip nhảy nhanh đến các câu còn sót chữ Hán (`Sót chữ Hán`) và tốc độ đọc cao (`>20 ch/s`); trên từng Cue Card có badge inline `CJK` (đỏ) và `XX.X ch/s` (vàng `>20`, đỏ `>26`).
+>   - Hỗ trợ nút **Dịch lại** trên từng thẻ câu và nút **Dịch lại toàn bộ** trên thanh công cụ gọi `POST /api/tasks/{task_id}/retranslate`.
 >   - Hỗ trợ chỉnh timecode `MM:SS.mmm` đầy đủ không cắt chữ (`72px`), nút `±0.1s` và phím mũi tên `↑`/`↓`.
 >   - Thẻ đang phát được đánh dấu bằng thanh rail trái **Playhead Teal** (`.sf-cue-card.is-active`, `3px inset #14B8A6`) đồng bộ tự động với `#subOverlay`.
 >   - **An toàn DOM/XSS**: Nội dung phụ đề trong `<textarea class="cue-text">` được gán bằng thuộc tính `.value` (không nội suy trực tiếp vào `innerHTML`), đảm bảo chuỗi chứa `</textarea>` hoặc thẻ HTML không bao giờ phá vỡ DOM hay thực thi mã độc.
@@ -205,8 +211,8 @@ flowchart LR
 ```
 
 > **Ghi chú Workspace Hàng Đợi & Ngăn Kéo Lịch Sử**:
-> - **Batch Multi-File Ingest & Queue** (`#batchWorkflowSection`, `#batchDropzone`, `#batchSection`, `#batchQueueList`): Dropzone hỗ trợ kéo-thả (`.is-dragover`) và bàn phím (`Enter`/`Space`). Bảng `#batchSection` luôn hiển thị (kèm trạng thái trống khi 0 video), badge đếm dạng `tabular-nums`, nút chính `#btnBatchRenderAll` màu Playhead Teal tự bật/tắt theo số video sẵn sàng. Mỗi hàng hiển thị nhãn trạng thái (`pending`, `processing`, `waiting_review`, `rendering`, `done`, `error`), thanh tiến độ phẳng Playhead Teal, và rail trái Playhead Teal (`.is-editing` + `"Đang biên tập"`) khi video đang mở trong Subtitle Editor.
-> - **Project History Drawer** (`#historyOverlay`, `#historyDrawer`, `#historySearch`, `#historyList`): Ngăn kéo trượt phải rộng `360px` (`role="dialog" aria-modal="true"`), hỗ trợ đóng bằng phím `Escape`, click nền scrim hoặc nút đóng kèm đồng bộ focus. Hỗ trợ tìm kiếm trực tiếp, nhóm theo ngày (`Hôm nay`, `Hôm qua`, ...), nút `Xem`/`Chỉnh sửa` và chân trang `"SubFlow AI — Tối đa 50 dự án gần nhất"`.
+> - **Batch Multi-File Ingest & Queue** (`#batchWorkflowSection`, `#batchDropzone`, `#batchSection`, `#batchQueueList`): Dropzone hỗ trợ kéo-thả (`.is-dragover`), bàn phím (`Enter`/`Space`) và thanh **Quick Run Bar** (đồng bộ với `settings.json` & `/api/models`, gửi `run_options` kèm `/api/batch/upload`). Bảng `#batchSection` luôn hiển thị (kèm trạng thái trống khi 0 video), badge đếm dạng `tabular-nums`, nút chính `#btnBatchRenderAll` màu Playhead Teal tự bật/tắt theo số video sẵn sàng. Mỗi hàng hiển thị nhãn trạng thái (`pending`, `processing`, `waiting_review`, `rendering`, `done`, `cancelled`, `error`), nút **Hủy** trên các thẻ `pending`/`processing`/`rendering`, thanh tiến độ phẳng Playhead Teal, và rail trái Playhead Teal (`.is-editing` + `"Đang biên tập"`) khi video đang mở trong Subtitle Editor.
+> - **Project History Drawer** (`#historyOverlay`, `#historyDrawer`, `#historySearch`, `#historyList`): Ngăn kéo trượt phải rộng `360px` (`role="dialog" aria-modal="true"`), hỗ trợ đóng bằng phím `Escape`, click nền scrim hoặc nút đóng kèm đồng bộ focus. Hỗ trợ tìm kiếm trực tiếp, nhóm theo ngày (`Hôm nay`, `Hôm qua`, ...), hiển thị đầy đủ 6 trạng thái (`done`, `processing`, `interrupted` / *"Bị gián đoạn"*, `waiting_review`, `cancelled`, `error`), các nút `Xem`, `Chỉnh sửa` (`done || has_srt`), `Hủy` (khi đang chạy `processing`), `Xóa` (mở `showConfirmWithOption` kèm checkbox `"Xóa luôn thư mục video & phụ đề trên ổ đĩa"`) và chân trang `"SubFlow AI — Tối đa 50 dự án gần nhất"`.
 > - **An toàn DOM/XSS & `fetch()`**: Toàn bộ hàng đợi (`batch.js`) và danh sách lịch sử (`history.js`) được dựng thuần bằng `document.createElement` + `textContent`/`.title`/`.dataset` (không nội suy `innerHTML`), `sanitizeUrl()` chặn liên kết không an toàn, và các yêu cầu `fetch()` kiểm tra `res.ok` để báo lỗi qua `#studioErrorModal`.
 
 ### 2.4. Trung Tâm Cài Đặt 6 Tabs (`#settingsModal`), Onboarding Wizard (`#wizardModal`) & Studio Dialogs
@@ -243,9 +249,9 @@ flowchart LR
 ```
 
 > **Ghi chú Settings Center, Onboarding Wizard & Studio Dialogs**:
-> - **Settings Center (`#settingsModal`)**: Khung Broadcast Charcoal với thanh điều hướng trái 6 tab biểu tượng vector SVG (`.settings-tab-btn.is-active` + `aria-selected`), thẻ quản lý model (`.is-default` rail trái Playhead Teal), thẻ phần cứng `#gpuInfoCard`, màn hình xem trước `#subPresetPreview` (`#0A0B0D`) và bảng chẩn đoán hệ thống.
+> - **Settings Center (`#settingsModal`)**: Khung Broadcast Charcoal với thanh điều hướng trái 6 tab biểu tượng vector SVG (`.settings-tab-btn.is-active` + `aria-selected`), thẻ quản lý model (`.is-default` rail trái Playhead Teal), thẻ phần cứng `#gpuInfoCard`, Tab 4 *Dịch thuật* tích hợp ô nhập **Glossary** (`#settingTransGlossary`, định dạng `Từ gốc = Từ đích` mỗi dòng), màn hình xem trước `#subPresetPreview` (`#0A0B0D`) và bảng chẩn đoán hệ thống.
 > - **First-Run Onboarding Wizard (`#wizardModal`)**: Giao diện Broadcast Charcoal tối giản với đường viền nhấn Playhead Teal `2px` phía trên, thanh tiến độ tải phẳng (`tabular-nums` tốc độ/ETA) và hỗ trợ đóng bằng phím `Escape` hoặc click nền.
 > - **Studio Dialogs & Hệ thống Toast thống nhất (`#studioErrorModal`, `#studioConfirmModal`, `#toastContainer`, `ui_dialog.js`)**:
->   - Cả hai hộp thoại dùng `role="alertdialog"`, phân lớp sự kiện phím `Escape` theo pha capture (`stopImmediatePropagation`) để chỉ đóng lớp hộp thoại trên cùng mà không đóng nhầm `#settingsModal` hoặc `#wizardModal` phía sau.
+>   - Cả hai hộp thoại dùng `role="alertdialog"`, hỗ trợ `showConfirmWithOption` (checkbox tùy chọn khi xóa lịch sử), phân lớp sự kiện phím `Escape` theo pha capture (`stopImmediatePropagation`) để chỉ đóng lớp hộp thoại trên cùng mà không đóng nhầm `#settingsModal` hoặc `#wizardModal` phía sau.
 >   - Toàn bộ thông báo nổi (4 mức `info` / `success` / `warning` / `error`) dùng chung một `showToast()` duy nhất từ `ui_dialog.js` gắn vào `#toastContainer` góc trên bên phải.
 >   - **An toàn DOM/XSS**: Toàn bộ danh sách model (`settings.js`), thẻ GPU (`#gpuInfoCard`), và nội dung Toast/Dialog (`ui_dialog.js`) được dựng thuần bằng DOM `createElement`/`textContent` (không nội suy `innerHTML`).
