@@ -47,6 +47,33 @@ function assBgrToHex(assStr) {
   return '#ffff00';
 }
 
+function formatGlossaryToText(glossaryObj) {
+  if (!glossaryObj || typeof glossaryObj !== 'object' || Array.isArray(glossaryObj)) {
+    return '';
+  }
+  return Object.entries(glossaryObj)
+    .filter(([k, v]) => String(k).trim() && String(v).trim())
+    .map(([k, v]) => `${String(k).trim()} = ${String(v).trim()}`)
+    .join('\n');
+}
+
+function parseGlossaryText(rawText) {
+  const glossary = {};
+  const lines = String(rawText || '').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const src = trimmed.slice(0, eqIdx).trim();
+    const dst = trimmed.slice(eqIdx + 1).trim();
+    if (src && dst) {
+      glossary[src] = dst;
+    }
+  }
+  return glossary;
+}
+
 export async function loadSettings() {
   try {
     const res = await fetch('/api/settings');
@@ -57,6 +84,9 @@ export async function loadSettings() {
 
     updateHardwarePill(currentDiagnostics);
     populateSettingsForm(currentSettings, currentDiagnostics);
+    window.dispatchEvent(new CustomEvent('settings:loaded', {
+      detail: { settings: currentSettings, diagnostics: currentDiagnostics }
+    }));
     return data;
   } catch (err) {
     console.error('Error loading settings:', err);
@@ -223,6 +253,9 @@ function populateSettingsForm(settings, diag) {
   const transApiKey = document.getElementById('settingTransApiKey');
   if (transApiKey) transApiKey.value = settings.translation?.api_key || '';
 
+  const transGlossary = document.getElementById('settingTransGlossary');
+  if (transGlossary) transGlossary.value = formatGlossaryToText(settings.translation?.glossary);
+
   // 5. Subtitle Preset
   const preset = settings.subtitle_preset || {};
   const fontSizeSlider = document.getElementById('settingFontSize');
@@ -275,8 +308,10 @@ export async function loadModelsList() {
     const res = await fetch('/api/models');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const models = await res.json();
-    renderModelsManager(Array.isArray(models) ? models : []);
-    return models;
+    const safeModels = Array.isArray(models) ? models : [];
+    renderModelsManager(safeModels);
+    window.dispatchEvent(new CustomEvent('models:loaded', { detail: { models: safeModels } }));
+    return safeModels;
   } catch (err) {
     if (container) {
       const errEl = document.createElement('div');
@@ -459,6 +494,9 @@ async function saveModelAsDefault(modelId) {
     if (input) input.value = modelId;
     await loadSettings();
     await loadModelsList();
+    if (onUpdateCallback && currentSettings) {
+      onUpdateCallback(currentSettings);
+    }
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -646,7 +684,8 @@ async function handleSaveSettings() {
     },
     translation: {
       engine: document.getElementById('settingTransEngine')?.value || 'google_gtx',
-      api_key: document.getElementById('settingTransApiKey')?.value.trim() || ''
+      api_key: document.getElementById('settingTransApiKey')?.value.trim() || '',
+      glossary: parseGlossaryText(document.getElementById('settingTransGlossary')?.value || '')
     },
     subtitle_preset: {
       color_bgr: hexToAssBgr(colorHex),

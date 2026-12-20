@@ -7,10 +7,10 @@
   <link rel="icon" type="image/x-icon" href="/assets/logo.ico" />
 
   <!-- Offline Desktop Studio Stylesheets (Zero CDN) -->
-  <link rel="stylesheet" href="/css/tokens.css?v=3.4" />
-  <link rel="stylesheet" href="/css/utilities.css?v=3.4" />
-  <link rel="stylesheet" href="/css/studio.css?v=3.4" />
-  <link rel="stylesheet" href="/css/app.css?v=3.4" />
+  <link rel="stylesheet" href="/css/tokens.css?v=3.5" />
+  <link rel="stylesheet" href="/css/utilities.css?v=3.5" />
+  <link rel="stylesheet" href="/css/studio.css?v=3.5" />
+  <link rel="stylesheet" href="/css/app.css?v=3.5" />
 </head>
 
 <body class="sf-body">
@@ -193,6 +193,36 @@
             </div>
           </div>
 
+          <!-- Quick Run Bar (Single Per-Run Override) -->
+          <div class="sf-quick-run" aria-label="Tùy chỉnh nhanh cho lần chạy này">
+            <div class="sf-quick-run-fields">
+              <label class="sf-quick-field" for="quickSingleModel">
+                <span class="sf-quick-label">Mô hình</span>
+                <select id="quickSingleModel" class="sf-quick-select" aria-label="Chọn mô hình Whisper cho lần chạy này">
+                  <option value="base">Base</option>
+                </select>
+              </label>
+              <label class="sf-quick-field" for="quickSingleLang">
+                <span class="sf-quick-label">Ngôn ngữ</span>
+                <select id="quickSingleLang" class="sf-quick-select" aria-label="Chọn ngôn ngữ nguồn cho lần chạy này">
+                  <option value="zh">Tiếng Trung (zh)</option>
+                  <option value="auto">Tự động nhận diện</option>
+                </select>
+              </label>
+              <label class="sf-quick-field" for="quickSingleEngine">
+                <span class="sf-quick-label">Dịch thuật</span>
+                <select id="quickSingleEngine" class="sf-quick-select" aria-label="Chọn công cụ dịch cho lần chạy này">
+                  <option value="google_gtx">Google + MyMemory</option>
+                  <option value="openai">OpenAI GPT-4o mini</option>
+                </select>
+              </label>
+            </div>
+            <div class="sf-quick-run-meta">
+              <span id="quickSingleBadge" class="sf-quick-run-badge">Chỉ áp dụng lần chạy này</span>
+              <button type="button" id="btnQuickSingleReset" class="sf-quick-run-reset" title="Đặt lại về giá trị mặc định trong Cài đặt">Mặc định</button>
+            </div>
+          </div>
+
           <!-- Action Row -->
           <div class="sf-ingest-actions">
             <span class="sf-ingest-hint">Kéo nhiều tệp cùng lúc để tự động chuyển sang Hàng đợi.</span>
@@ -309,6 +339,36 @@
             <div class="sf-dropzone-copy">
               <p class="sf-dropzone-primary">Kéo thả nhiều tệp video vào đây hoặc nhấp để chọn</p>
               <p class="sf-dropzone-secondary">Tự động bóc tách và dịch tuần tự; duyệt kịch bản riêng từng video trước khi nhúng</p>
+            </div>
+          </div>
+
+          <!-- Quick Run Bar (Batch Per-Run Override) -->
+          <div class="sf-quick-run" aria-label="Tùy chỉnh nhanh cho lô video hàng đợi">
+            <div class="sf-quick-run-fields">
+              <label class="sf-quick-field" for="quickBatchModel">
+                <span class="sf-quick-label">Mô hình</span>
+                <select id="quickBatchModel" class="sf-quick-select" aria-label="Chọn mô hình Whisper cho hàng đợi">
+                  <option value="base">Base</option>
+                </select>
+              </label>
+              <label class="sf-quick-field" for="quickBatchLang">
+                <span class="sf-quick-label">Ngôn ngữ</span>
+                <select id="quickBatchLang" class="sf-quick-select" aria-label="Chọn ngôn ngữ nguồn cho hàng đợi">
+                  <option value="zh">Tiếng Trung (zh)</option>
+                  <option value="auto">Tự động nhận diện</option>
+                </select>
+              </label>
+              <label class="sf-quick-field" for="quickBatchEngine">
+                <span class="sf-quick-label">Dịch thuật</span>
+                <select id="quickBatchEngine" class="sf-quick-select" aria-label="Chọn công cụ dịch cho hàng đợi">
+                  <option value="google_gtx">Google + MyMemory</option>
+                  <option value="openai">OpenAI GPT-4o mini</option>
+                </select>
+              </label>
+            </div>
+            <div class="sf-quick-run-meta">
+              <span id="quickBatchBadge" class="sf-quick-run-badge">Chỉ áp dụng lần chạy này</span>
+              <button type="button" id="btnQuickBatchReset" class="sf-quick-run-reset" title="Đặt lại về giá trị mặc định trong Cài đặt">Mặc định</button>
             </div>
           </div>
         </div>
@@ -434,6 +494,17 @@
             <div class="sf-toolbar-group">
               <button
                 type="button"
+                id="btnRetranslateAll"
+                class="sf-mini-btn sf-mini-btn--accent"
+                title="Dịch lại toàn bộ phụ đề bằng công cụ dịch và bảng thuật ngữ hiện tại"
+              >
+                <svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span>Dịch lại toàn bộ</span>
+              </button>
+              <button
+                type="button"
                 id="btnExportSrt"
                 class="sf-mini-btn"
                 title="Tải phụ đề định dạng .SRT về máy"
@@ -467,6 +538,9 @@
               </button>
             </div>
           </div>
+
+          <!-- Subtitle Quality Telemetry Strip (CJK / High CPS Jump Chips) -->
+          <div id="studioQualityBar" class="sf-quality-bar hidden" aria-live="polite"></div>
 
           <!-- View 1: Interactive Cue Cards Timeline (Default) -->
           <div id="cueCardsContainer" class="sf-cue-list">
@@ -925,6 +999,19 @@
               />
               <p class="sf-field-help">Khóa API được lưu cục bộ an toàn trên máy tính của bạn và không bao giờ chia sẻ ra ngoài.</p>
             </div>
+
+            <div class="sf-settings-divider"></div>
+
+            <div class="sf-field">
+              <label for="settingTransGlossary" class="sf-field-label">Bảng thuật ngữ dịch thuật (Glossary)</label>
+              <textarea
+                id="settingTransGlossary"
+                class="sf-input sf-input--mono sf-glossary-textarea"
+                rows="5"
+                placeholder="Mỗi dòng một cặp từ:&#10;张三 = Trương Tam&#10;直播间 = phòng livestream"
+              ></textarea>
+              <p class="sf-field-help">Nhập theo định dạng <span class="sf-inline-code">Từ gốc = Từ đích</span> trên mỗi dòng (bỏ qua dòng trống hoặc bắt đầu bằng #). Áp dụng tự động cho dịch mới và dịch lại.</p>
+            </div>
           </div>
 
           <!-- TAB 5: SUBTITLE PRESET -->
@@ -1271,6 +1358,12 @@
           <p id="studioConfirmMessage" class="sf-dialog-msg sf-dialog-msg--compact"></p>
         </div>
       </div>
+      <div id="studioConfirmOptionWrap" class="sf-confirm-option hidden">
+        <label class="sf-confirm-option-label" for="studioConfirmOptionCheckbox">
+          <input type="checkbox" id="studioConfirmOptionCheckbox" class="sf-checkbox" />
+          <span id="studioConfirmOptionLabel"></span>
+        </label>
+      </div>
       <div class="sf-modal-foot sf-modal-foot--end">
         <button
           type="button"
@@ -1291,6 +1384,6 @@
   </div>
 
   <!-- JAVASCRIPT LOGIC -->
-  <script type="module" src="/js/app.js?v=3.4"></script>
+  <script type="module" src="/js/app.js?v=3.5"></script>
 </body>
 </html>

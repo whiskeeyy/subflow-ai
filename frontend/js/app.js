@@ -44,11 +44,13 @@ const subOverlay = $('subOverlay');
 const videoRatioBadge = $('videoRatioBadge');
 const previewResText = $('previewResText');
 const cueCardsContainer = $('cueCardsContainer');
+const studioQualityBar = $('studioQualityBar');
 const srtTextarea = $('srtTextarea');
 const cueCountBadge = $('cueCountBadge');
 const btnToggleEditorMode = $('btnToggleEditorMode');
 const toggleModeIcon = $('toggleModeIcon');
 const toggleModeText = $('toggleModeText');
+const btnRetranslateAll = $('btnRetranslateAll');
 const btnExportSrt = $('btnExportSrt');
 const btnExportVtt = $('btnExportVtt');
 const btnResetSrt = $('btnResetSrt');
@@ -79,6 +81,142 @@ const batchFileInput = $('batchFileInput');
 const btnNavOpenFolder = $('btnNavOpenFolder');
 const btnNavSettings = $('btnNavSettings');
 const hwStatusPill = $('hwStatusPill');
+
+// --- Quick Run Bar DOM Elements ---
+const quickSingleModel = $('quickSingleModel');
+const quickSingleLang = $('quickSingleLang');
+const quickSingleEngine = $('quickSingleEngine');
+const quickSingleBadge = $('quickSingleBadge');
+const btnQuickSingleReset = $('btnQuickSingleReset');
+const quickBatchModel = $('quickBatchModel');
+const quickBatchLang = $('quickBatchLang');
+const quickBatchEngine = $('quickBatchEngine');
+const quickBatchBadge = $('quickBatchBadge');
+const btnQuickBatchReset = $('btnQuickBatchReset');
+
+let cachedSettingsSnapshot = null;
+let cachedModelsList = [];
+let quickRunInitialized = false;
+
+function getQuickBarRefs(mode) {
+  if (mode === 'batch') {
+    return {
+      model: quickBatchModel,
+      lang: quickBatchLang,
+      engine: quickBatchEngine,
+      badge: quickBatchBadge,
+      resetBtn: btnQuickBatchReset
+    };
+  }
+  return {
+    model: quickSingleModel,
+    lang: quickSingleLang,
+    engine: quickSingleEngine,
+    badge: quickSingleBadge,
+    resetBtn: btnQuickSingleReset
+  };
+}
+
+function getSettingsDefaults() {
+  const s = cachedSettingsSnapshot || (typeof getSettings === 'function' ? getSettings() : null);
+  return {
+    whisper_model: s?.ai?.whisper_model || 'base',
+    language: s?.ai?.language || 'zh',
+    translation_engine: s?.translation?.engine || 'google_gtx'
+  };
+}
+
+function populateQuickModelOptions(selectEl, models, desiredValue) {
+  if (!selectEl) return;
+  selectEl.replaceChildren();
+  const safeModels = Array.isArray(models) ? models : [];
+  if (!safeModels.length) {
+    const opt = document.createElement('option');
+    opt.value = desiredValue || 'base';
+    opt.textContent = desiredValue || 'base';
+    selectEl.appendChild(opt);
+    return;
+  }
+
+  let matchedInstalled = false;
+  let firstInstalledId = '';
+
+  safeModels.forEach(m => {
+    const id = String(m.id ?? '');
+    const name = String(m.name ?? id);
+    const installed = Boolean(m.installed);
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = installed ? name : `${name} (chưa tải)`;
+    opt.disabled = !installed;
+    selectEl.appendChild(opt);
+    if (installed && !firstInstalledId) firstInstalledId = id;
+    if (installed && id === desiredValue) matchedInstalled = true;
+  });
+
+  if (matchedInstalled) {
+    selectEl.value = desiredValue;
+  } else if (firstInstalledId) {
+    selectEl.value = firstInstalledId;
+  } else if (safeModels.length > 0) {
+    selectEl.value = String(safeModels[0].id ?? '');
+  }
+}
+
+function updateQuickBarBadge(mode) {
+  const refs = getQuickBarRefs(mode);
+  if (!refs.badge) return;
+  const defaults = getSettingsDefaults();
+  const modelVal = refs.model?.value || defaults.whisper_model;
+  const langVal = refs.lang?.value || defaults.language;
+  const engineVal = refs.engine?.value || defaults.translation_engine;
+
+  const isCustom = (
+    modelVal !== defaults.whisper_model ||
+    langVal !== defaults.language ||
+    engineVal !== defaults.translation_engine
+  );
+  refs.badge.classList.toggle('is-custom', isCustom);
+  refs.badge.textContent = isCustom ? 'Đã tùy chỉnh lần chạy' : 'Chỉ áp dụng lần chạy này';
+}
+
+function syncQuickBarToDefaults(mode) {
+  const refs = getQuickBarRefs(mode);
+  const defaults = getSettingsDefaults();
+  populateQuickModelOptions(refs.model, cachedModelsList, defaults.whisper_model);
+  if (refs.lang) refs.lang.value = defaults.language;
+  if (refs.engine) refs.engine.value = defaults.translation_engine;
+  updateQuickBarBadge(mode);
+}
+
+function refreshQuickBarModels(models, { snapToDefaults = false } = {}) {
+  cachedModelsList = Array.isArray(models) ? models : [];
+  const defaults = getSettingsDefaults();
+  ['single', 'batch'].forEach(mode => {
+    const refs = getQuickBarRefs(mode);
+    const preferred = snapToDefaults ? defaults.whisper_model : (refs.model?.value || defaults.whisper_model);
+    populateQuickModelOptions(refs.model, cachedModelsList, preferred);
+    updateQuickBarBadge(mode);
+  });
+}
+
+function getQuickRunOptions(mode) {
+  const refs = getQuickBarRefs(mode);
+  const defaults = getSettingsDefaults();
+  const selectedModelOpt = refs.model?.selectedOptions?.[0];
+  const modelVal = selectedModelOpt && !selectedModelOpt.disabled ? refs.model.value : defaults.whisper_model;
+  return {
+    whisper_model: modelVal || defaults.whisper_model,
+    language: refs.lang?.value || defaults.language,
+    translation_engine: refs.engine?.value || defaults.translation_engine
+  };
+}
+
+function getActiveQuickEngine() {
+  const refs = getQuickBarRefs(currentWorkspaceTab === 'batch' ? 'batch' : 'single');
+  const defaults = getSettingsDefaults();
+  return refs.engine?.value || defaults.translation_engine || 'google_gtx';
+}
 
 // --- Helpers ---
 function appendLog(message, type = 'info') {
@@ -193,14 +331,129 @@ const { syncLiveOverlay } = initPlayer({ previewPlayer, previewVideoWrapper, sub
   cueCardsContainer
 });
 
-const { renderCueCards, updateSubOverlayStyle, getIsRawMode } = initEditor({
-  cueCardsContainer, srtTextarea, cueCountBadge, btnToggleEditorMode, toggleModeIcon, toggleModeText,
+const { renderCueCards, updateSubOverlayStyle, updateQualityBar, getIsRawMode } = initEditor({
+  cueCardsContainer, studioQualityBar, srtTextarea, cueCountBadge, btnToggleEditorMode, toggleModeIcon, toggleModeText,
   btnExportSrt, btnExportVtt, btnResetSrt, subColorPicker, subColorVal, subFontSizeSlider, subFontSizeVal,
   subMarginVSlider, subMarginVVal, subOverlay, previewPlayer, appendLog,
   getCues: () => cues,
   setCues: (c) => { cues = c; },
   getOriginalAiSrt: () => originalAiSrt,
-  syncLiveOverlay
+  syncLiveOverlay,
+  onRetranslateCue: handleRetranslateSingleCue
+});
+
+async function handleRetranslateSingleCue(index) {
+  if (!currentTaskId) {
+    showToast('Chưa xác định mã tác vụ để dịch lại câu này.', 'warning');
+    return;
+  }
+  if (getIsRawMode()) cues = parseSRT(srtTextarea.value);
+  if (index < 0 || index >= cues.length) return;
+
+  const scrollTop = cueCardsContainer.scrollTop;
+  const activeEngine = getActiveQuickEngine();
+  appendLog(`Đang dịch lại câu #${index + 1} (${activeEngine})...`, 'system');
+
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(currentTaskId)}/retranslate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'cues',
+        cue_indices: [index + 1],
+        current_srt: serializeCuesToSRT(cues),
+        engine: activeEngine
+      })
+    });
+    if (!res.ok) {
+      let detail = `Không thể dịch lại câu phụ đề (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.detail) detail = err.detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    const data = await res.json();
+    const newSrt = data.srt_content || '';
+    srtTextarea.value = newSrt;
+    cues = parseSRT(newSrt);
+    renderCueCards();
+    cueCardsContainer.scrollTop = scrollTop;
+    const updatedCard = cueCardsContainer.querySelector(`.cue-card[data-index="${index}"]`);
+    updatedCard?.querySelector('.cue-text')?.focus({ preventScroll: true });
+    syncLiveOverlay();
+    appendLog(data.message || `Đã dịch lại câu #${index + 1}.`, 'success');
+    showToast(data.message || `Đã dịch lại câu #${index + 1}!`, 'success');
+  } catch (err) {
+    appendLog(`Lỗi dịch lại câu #${index + 1}: ${err.message}`, 'error');
+    showErrorModal({
+      title: 'Dịch lại câu phụ đề thất bại',
+      message: err.message
+    });
+  }
+}
+
+btnRetranslateAll?.addEventListener('click', async () => {
+  if (!currentTaskId) {
+    showToast('Chưa xác định mã tác vụ để dịch lại toàn bộ phụ đề.', 'warning');
+    return;
+  }
+  if (btnRetranslateAll.disabled) return;
+  if (getIsRawMode()) cues = parseSRT(srtTextarea.value);
+
+  const activeEngine = getActiveQuickEngine();
+  const engineLabel = activeEngine === 'openai' ? 'OpenAI GPT-4o mini' : 'Google + MyMemory';
+  const confirmed = await showConfirmModal({
+    title: 'Dịch lại toàn bộ phụ đề',
+    message: `Hệ thống sẽ dịch lại toàn bộ kịch bản bằng "${engineLabel}" cùng bảng thuật ngữ hiện tại. Nội dung bạn vừa chỉnh sửa thủ công sẽ được thay thế.`,
+    confirmText: 'Dịch lại toàn bộ',
+    cancelText: 'Hủy bỏ',
+    isDanger: false
+  });
+  if (!confirmed) return;
+
+  const labelSpan = btnRetranslateAll.querySelector('span');
+  const originalLabel = labelSpan ? labelSpan.textContent : 'Dịch lại toàn bộ';
+  btnRetranslateAll.disabled = true;
+  if (labelSpan) labelSpan.textContent = 'Đang dịch lại...';
+  appendLog(`Đang dịch lại toàn bộ phụ đề cho ${currentTaskId} bằng ${engineLabel}...`, 'system');
+
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(currentTaskId)}/retranslate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'all',
+        engine: activeEngine
+      })
+    });
+    if (!res.ok) {
+      let detail = `Không thể dịch lại toàn bộ phụ đề (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.detail) detail = err.detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    const data = await res.json();
+    const newSrt = data.srt_content || '';
+    originalAiSrt = newSrt;
+    srtTextarea.value = newSrt;
+    cues = parseSRT(newSrt);
+    renderCueCards();
+    syncLiveOverlay();
+    appendLog(data.message || 'Đã dịch lại toàn bộ phụ đề thành công.', 'success');
+    showToast(data.message || `Đã dịch lại ${data.total_cues ?? cues.length} câu phụ đề!`, 'success');
+  } catch (err) {
+    appendLog(`Lỗi dịch lại toàn bộ: ${err.message}`, 'error');
+    showErrorModal({
+      title: 'Dịch lại toàn bộ thất bại',
+      message: err.message
+    });
+  } finally {
+    btnRetranslateAll.disabled = false;
+    if (labelSpan) labelSpan.textContent = originalLabel;
+  }
 });
 
 const { connectWebSocket, sendPhase2, cancelPipeline } = initPipeline({
@@ -247,6 +500,8 @@ btnResetWorkspace?.addEventListener('click', () => {
   try { finalVideoPlayer.pause(); finalVideoPlayer.src = ''; } catch(e) {}
   cues = [];
   originalAiSrt = '';
+  currentTaskId = '';
+  updateQualityBar();
   updateProgress(0, 'Sẵn sàng');
   appendLog('Đã đặt lại toàn bộ không gian làm việc.', 'system');
   showToast('Đã làm mới không gian làm việc!', 'info');
@@ -335,21 +590,54 @@ batchDropzone?.addEventListener('drop', (e) => {
   e.preventDefault();
   batchDropzone.classList.remove('is-dragover');
   if (e.dataTransfer.files?.length) {
-    uploadBatchFiles(Array.from(e.dataTransfer.files));
+    uploadBatchFiles(Array.from(e.dataTransfer.files), getQuickRunOptions('batch'));
   }
 });
 batchFileInput?.addEventListener('change', (e) => {
   if (e.target.files?.length) {
     const files = Array.from(e.target.files);
     e.target.value = '';
-    uploadBatchFiles(files);
+    uploadBatchFiles(files, getQuickRunOptions('batch'));
   }
 });
 
+// --- Quick Run Bar Listeners & Sync ---
+['single', 'batch'].forEach(mode => {
+  const refs = getQuickBarRefs(mode);
+  refs.model?.addEventListener('change', () => updateQuickBarBadge(mode));
+  refs.lang?.addEventListener('change', () => updateQuickBarBadge(mode));
+  refs.engine?.addEventListener('change', () => updateQuickBarBadge(mode));
+  refs.resetBtn?.addEventListener('click', () => {
+    syncQuickBarToDefaults(mode);
+    showToast('Đã đặt lại cấu hình chạy nhanh về mặc định.', 'info', 2000);
+  });
+});
+
+window.addEventListener('settings:loaded', (e) => {
+  const loadedSettings = e.detail?.settings;
+  if (!loadedSettings) return;
+  cachedSettingsSnapshot = loadedSettings;
+  if (!quickRunInitialized) {
+    quickRunInitialized = true;
+    syncQuickBarToDefaults('single');
+    syncQuickBarToDefaults('batch');
+  } else {
+    updateQuickBarBadge('single');
+    updateQuickBarBadge('batch');
+  }
+});
+
+window.addEventListener('models:loaded', (e) => {
+  refreshQuickBarModels(e.detail?.models || [], { snapToDefaults: false });
+});
+
 // --- Initialize Settings Center ---
-const { getSettings } = initSettings({
+const { getSettings, loadSettings, loadModelsList } = initSettings({
   onSettingsUpdated: (newSettings) => {
     appendLog('Cấu hình hệ thống đã được cập nhật thành công.', 'success');
+    cachedSettingsSnapshot = newSettings || cachedSettingsSnapshot;
+    syncQuickBarToDefaults('single');
+    syncQuickBarToDefaults('batch');
     if (newSettings?.subtitle_preset) {
       const p = newSettings.subtitle_preset;
       if (p.font_size && subFontSizeSlider) {
@@ -365,6 +653,8 @@ const { getSettings } = initSettings({
 initWizard({
   onWizardCompleted: () => {
     appendLog('Đã hoàn tất cài đặt mô hình AI Base. Sẵn sàng bóc tách phụ đề!', 'success');
+    loadSettings?.();
+    loadModelsList?.();
   }
 });
 
@@ -461,7 +751,7 @@ dropzone.addEventListener('drop', (e) => {
   if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
     if (e.dataTransfer.files.length > 1) {
       switchWorkspace('batch');
-      uploadBatchFiles(e.dataTransfer.files);
+      uploadBatchFiles(Array.from(e.dataTransfer.files), getQuickRunOptions('batch'));
     } else {
       handleFileSelect(e.dataTransfer.files[0]);
     }
@@ -471,7 +761,7 @@ videoFileInput.addEventListener('change', (e) => {
   if (e.target.files && e.target.files.length > 0) {
     if (e.target.files.length > 1) {
       switchWorkspace('batch');
-      uploadBatchFiles(e.target.files);
+      uploadBatchFiles(Array.from(e.target.files), getQuickRunOptions('batch'));
     } else {
       handleFileSelect(e.target.files[0]);
     }
@@ -516,7 +806,7 @@ btnStart.addEventListener('click', async () => {
     const { task_id } = await res.json();
     appendLog(`Upload thành công! Task: ${task_id}`, 'success');
     updateProgress(10, 'Video đã lưu. Bắt đầu pipeline...', 'Đang chuẩn bị mô hình AI...');
-    connectWebSocket(task_id);
+    connectWebSocket(task_id, getQuickRunOptions('single'));
   } catch(err) {
     appendLog(`Lỗi upload: ${err.message}`, 'error');
     showErrorModal({

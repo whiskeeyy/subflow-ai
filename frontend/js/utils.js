@@ -106,3 +106,16 @@ export function downloadBlob(content, filename, mimeType) {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+export function hasCJK(text) {
+  return /[\u4e00-\u9fff]/.test(String(text || ''));
+}
+
+export function calculateCueCPS(cue) {
+  if (!cue) return 0;
+  const cleanText = String(cue.text || '').replace(/\r?\n/g, '').trim();
+  const start = Number(cue.start) || 0;
+  const end = Number(cue.end) || 0;
+  const duration = Math.max(0.1, end - start);
+  return Math.round((cleanText.length / duration) * 10) / 10;
+}

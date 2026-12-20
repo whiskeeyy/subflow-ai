@@ -102,6 +102,9 @@ function createStatusPill(status, isActive) {
   } else if (status === 'done') {
     modifier = 'sf-status-pill--done';
     labelText = 'Hoàn thành';
+  } else if (status === 'cancelled') {
+    modifier = 'sf-status-pill--cancelled';
+    labelText = 'Đã hủy';
   } else if (status === 'error') {
     modifier = 'sf-status-pill--error';
     labelText = 'Lỗi xử lý';
@@ -346,6 +349,8 @@ export function initBatchQueue({
       const actionsEl = document.createElement('div');
       actionsEl.className = 'sf-queue-actions';
 
+      const canCancel = status === 'pending' || status === 'processing' || status === 'processing_phase1' || status === 'rendering';
+
       if (status === 'waiting_review') {
         if (isActive) {
           const indicator = document.createElement('span');
@@ -407,6 +412,19 @@ export function initBatchQueue({
         }));
       }
 
+      if (canCancel) {
+        actionsEl.appendChild(createActionButton({
+          className: 'btn-cancel-batch-task sf-qbtn sf-qbtn--danger',
+          label: 'Hủy',
+          title: 'Hủy tác vụ này trong hàng đợi',
+          taskId,
+          iconPaths: [
+            { attrs: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M6 18L18 6M6 6l12 12' } }
+          ],
+          onClick: () => cancelBatchTask(taskId, filename)
+        }));
+      }
+
       footRow.append(msgEl, actionsEl);
       card.appendChild(footRow);
 
@@ -414,6 +432,39 @@ export function initBatchQueue({
     });
 
     batchQueueList.appendChild(fragment);
+  }
+
+  async function cancelBatchTask(taskId, filename) {
+    const confirmed = await showConfirmModal({
+      title: 'Hủy tác vụ hàng đợi',
+      message: `Bạn có chắc muốn hủy xử lý video "${filename || taskId}" không?`,
+      confirmText: 'Hủy tác vụ',
+      cancelText: 'Giữ lại',
+      isDanger: true
+    });
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/batch/task/${encodeURIComponent(taskId)}/cancel`, {
+        method: 'POST'
+      });
+      if (!res.ok) {
+        let detail = `Không thể hủy tác vụ (${res.status})`;
+        try {
+          const err = await res.json();
+          if (err?.detail) detail = err.detail;
+        } catch (_) {}
+        throw new Error(detail);
+      }
+      const data = await res.json();
+      appendLog(data.message || `Đã hủy tác vụ "${filename || taskId}".`, 'warn');
+      showToast(data.message || 'Đã hủy tác vụ thành công.', 'info');
+      await fetchBatchStatus();
+      if (window.refreshHistory) window.refreshHistory();
+    } catch (e) {
+      appendLog(`Lỗi hủy tác vụ: ${e.message}`, 'error');
+      showErrorModal({ title: 'Không thể hủy tác vụ', message: e.message });
+    }
   }
 
   async function openTaskInEditor(taskId) {
@@ -509,7 +560,7 @@ export function initBatchQueue({
     }
   });
 
-  async function uploadBatchFiles(files) {
+  async function uploadBatchFiles(files, runOptions = null) {
     if (!files || !files.length) return;
     appendLog(`Bắt đầu tải lên ${files.length} video vào hàng đợi...`, 'system');
     batchSection?.classList.remove('hidden');
@@ -517,6 +568,15 @@ export function initBatchQueue({
     const formData = new FormData();
     for (let i = 0; i < files.length; i++) {
       formData.append('files', files[i]);
+    }
+    if (runOptions && typeof runOptions === 'object') {
+      const cleaned = {};
+      if (runOptions.whisper_model) cleaned.whisper_model = String(runOptions.whisper_model);
+      if (runOptions.language) cleaned.language = String(runOptions.language);
+      if (runOptions.translation_engine) cleaned.translation_engine = String(runOptions.translation_engine);
+      if (Object.keys(cleaned).length > 0) {
+        formData.append('run_options', JSON.stringify(cleaned));
+      }
     }
 
     try {
@@ -545,6 +605,9 @@ export function initBatchQueue({
 
   // Render initial empty state immediately
   renderQueue(currentTasks);
+
+  window.refreshBatchStatus = fetchBatchStatus;
+  window.addEventListener('batch:refresh', fetchBatchStatus);
 
   return {
     uploadBatchFiles,

@@ -33,7 +33,7 @@ export function initPipeline({
   let socket = null;
   let socketTaskId = null;
 
-  function connectWebSocket(taskId) {
+  function connectWebSocket(taskId, runOptions = null) {
     setCurrentTaskId(taskId);
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     if (socket) {
@@ -46,7 +46,17 @@ export function initPipeline({
     ws.onopen = () => {
       updateConnectionStatus('processing');
       appendLog('Đã kết nối WebSocket. Bắt đầu bóc tách âm thanh & dịch thuật...', 'system');
-      ws.send(JSON.stringify({ task_id: taskId }));
+      const initPayload = { task_id: taskId };
+      if (runOptions && typeof runOptions === 'object') {
+        const cleaned = {};
+        if (runOptions.whisper_model) cleaned.whisper_model = String(runOptions.whisper_model);
+        if (runOptions.language) cleaned.language = String(runOptions.language);
+        if (runOptions.translation_engine) cleaned.translation_engine = String(runOptions.translation_engine);
+        if (Object.keys(cleaned).length > 0) {
+          initPayload.run_options = cleaned;
+        }
+      }
+      ws.send(JSON.stringify(initPayload));
     };
 
     ws.onmessage = (event) => {
@@ -153,12 +163,22 @@ export function initPipeline({
     const tid = getCurrentTaskId();
     if (tid) {
       try {
-        await fetch('/api/pipeline/cancel', {
+        const res = await fetch('/api/pipeline/cancel', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ task_id: tid })
         });
-      } catch (e) {}
+        if (!res.ok) {
+          let detail = `Không thể hủy tác vụ (${res.status})`;
+          try {
+            const err = await res.json();
+            if (err?.detail) detail = err.detail;
+          } catch (_) {}
+          showToast(detail, 'error');
+        }
+      } catch (e) {
+        showToast(`Lỗi gửi lệnh hủy: ${e.message}`, 'error');
+      }
     }
     setProcessingState(false);
     setSubmittingState(false);
@@ -166,6 +186,7 @@ export function initPipeline({
     updateProgress(0, 'Đã hủy tác vụ.', '', null);
     appendLog('Đã hủy tác vụ theo yêu cầu người dùng.', 'warn');
     showToast('Đã hủy tiến trình thành công.', 'info');
+    if (window.refreshHistory) window.refreshHistory();
   }
 
   async function sendPhase2(editedSrt, subStyle) {

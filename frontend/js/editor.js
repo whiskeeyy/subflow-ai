@@ -1,10 +1,11 @@
 // frontend/js/editor.js
-import { secondsToDisplay, secondsToSRT, serializeCuesToSRT, serializeCuesToVTT, parseSRT, downloadBlob, timeStringToSeconds } from './utils.js';
+import { secondsToDisplay, secondsToSRT, serializeCuesToSRT, serializeCuesToVTT, parseSRT, downloadBlob, timeStringToSeconds, hasCJK, calculateCueCPS } from './utils.js';
 import { showToast } from './ui_dialog.js';
 
-export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnToggleEditorMode, toggleModeIcon, toggleModeText, btnExportSrt, btnExportVtt, btnResetSrt, subColorPicker, subColorVal, subFontSizeSlider, subFontSizeVal, subMarginVSlider, subMarginVVal, subOverlay, previewPlayer, appendLog, getCues, setCues, getOriginalAiSrt, syncLiveOverlay }) {
+export function initEditor({ cueCardsContainer, studioQualityBar, srtTextarea, cueCountBadge, btnToggleEditorMode, toggleModeIcon, toggleModeText, btnExportSrt, btnExportVtt, btnResetSrt, subColorPicker, subColorVal, subFontSizeSlider, subFontSizeVal, subMarginVSlider, subMarginVVal, subOverlay, previewPlayer, appendLog, getCues, setCues, getOriginalAiSrt, syncLiveOverlay, onRetranslateCue }) {
 
   let isRawMode = false;
+  const lastJumpIdx = { cjk: -1, fast: -1 };
 
   const ICON_CODE_SVG = `<svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3m-5-9l-2 12"/></svg>`;
   const ICON_CARDS_SVG = `<svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>`;
@@ -14,7 +15,124 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
     el.style.height = (el.scrollHeight + 2) + 'px';
   }
 
-  function nudgeCueTime(cue, field, delta, inputEl) {
+  function updateCardQualityBadges(card, cue) {
+    if (!card || !cue) return;
+    const cjkBadge = card.querySelector('.cue-badge-cjk');
+    const cpsBadge = card.querySelector('.cue-badge-cps');
+    const hasHanzi = hasCJK(cue.text);
+    const cps = calculateCueCPS(cue);
+
+    card.classList.toggle('has-cjk-warn', hasHanzi);
+
+    if (cjkBadge) {
+      cjkBadge.classList.toggle('hidden', !hasHanzi);
+    }
+    if (cpsBadge) {
+      if (cps > 26) {
+        cpsBadge.textContent = `${cps.toFixed(1)} ch/s`;
+        cpsBadge.className = 'cue-badge-cps sf-cue-badge sf-cue-badge--danger';
+      } else if (cps > 20) {
+        cpsBadge.textContent = `${cps.toFixed(1)} ch/s`;
+        cpsBadge.className = 'cue-badge-cps sf-cue-badge sf-cue-badge--warn';
+      } else {
+        cpsBadge.textContent = '';
+        cpsBadge.className = 'cue-badge-cps sf-cue-badge hidden';
+      }
+    }
+  }
+
+  function jumpToNextMatchingCue(matchingIndices, kind) {
+    if (!matchingIndices.length) return;
+    if (isRawMode) {
+      btnToggleEditorMode?.click();
+    }
+    const prev = lastJumpIdx[kind];
+    let nextIndex = matchingIndices.find((idx) => idx > prev);
+    if (nextIndex === undefined) {
+      nextIndex = matchingIndices[0];
+    }
+    lastJumpIdx[kind] = nextIndex;
+
+    const cues = getCues();
+    const targetCue = cues[nextIndex];
+    const targetCard = cueCardsContainer.querySelector(`.cue-card[data-index="${nextIndex}"]`);
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetCard.classList.remove('sf-cue-flash');
+      void targetCard.offsetWidth;
+      targetCard.classList.add('sf-cue-flash');
+      const ta = targetCard.querySelector('.cue-text');
+      if (ta) ta.focus({ preventScroll: true });
+    }
+    if (targetCue) {
+      previewPlayer.currentTime = targetCue.start;
+      try { previewPlayer.pause(); } catch (err) {}
+      subOverlay.textContent = targetCue.text;
+      subOverlay.style.display = 'block';
+    }
+  }
+
+  function updateQualityBar() {
+    if (!studioQualityBar) return;
+    const cues = getCues();
+    studioQualityBar.replaceChildren();
+
+    if (!cues.length) {
+      studioQualityBar.classList.add('hidden');
+      lastJumpIdx.cjk = -1;
+      lastJumpIdx.fast = -1;
+      return;
+    }
+
+    studioQualityBar.classList.remove('hidden');
+
+    const cjkIndices = [];
+    const fastIndices = [];
+    cues.forEach((cue, idx) => {
+      if (hasCJK(cue.text)) cjkIndices.push(idx);
+      if (calculateCueCPS(cue) > 20) fastIndices.push(idx);
+    });
+
+    if (cjkIndices.length === 0 && fastIndices.length === 0) {
+      const okPill = document.createElement('span');
+      okPill.className = 'sf-quality-pill sf-quality-pill--ok';
+      const dot = document.createElement('span');
+      dot.className = 'sf-quality-dot sf-quality-dot--ok';
+      dot.setAttribute('aria-hidden', 'true');
+      const text = document.createElement('span');
+      text.textContent = 'Chuẩn phụ đề';
+      okPill.append(dot, text);
+      studioQualityBar.appendChild(okPill);
+      return;
+    }
+
+    const label = document.createElement('span');
+    label.className = 'sf-quality-label';
+    label.textContent = 'Kiểm tra chất lượng:';
+    studioQualityBar.appendChild(label);
+
+    if (cjkIndices.length > 0) {
+      const btnCjk = document.createElement('button');
+      btnCjk.type = 'button';
+      btnCjk.className = 'sf-quality-chip sf-quality-chip--danger';
+      btnCjk.title = 'Nhấp để nhảy tới câu phụ đề còn sót chữ Hán tiếp theo';
+      btnCjk.textContent = `Sót chữ Hán: ${cjkIndices.length}`;
+      btnCjk.addEventListener('click', () => jumpToNextMatchingCue(cjkIndices, 'cjk'));
+      studioQualityBar.appendChild(btnCjk);
+    }
+
+    if (fastIndices.length > 0) {
+      const btnFast = document.createElement('button');
+      btnFast.type = 'button';
+      btnFast.className = 'sf-quality-chip sf-quality-chip--warn';
+      btnFast.title = 'Nhấp để nhảy tới câu phụ đề có tốc độ đọc >20 ký tự/giây tiếp theo';
+      btnFast.textContent = `Đọc nhanh (>20 ch/s): ${fastIndices.length}`;
+      btnFast.addEventListener('click', () => jumpToNextMatchingCue(fastIndices, 'fast'));
+      studioQualityBar.appendChild(btnFast);
+    }
+  }
+
+  function nudgeCueTime(cue, field, delta, inputEl, cardEl) {
     if (field === 'start') {
       const newStart = Math.max(0, Math.round((cue.start + delta) * 10) / 10);
       if (newStart < cue.end) {
@@ -24,6 +142,8 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
         previewPlayer.currentTime = newStart;
         try { previewPlayer.pause(); } catch(err) {}
         syncLiveOverlay();
+        updateCardQualityBadges(cardEl || inputEl?.closest('.cue-card'), cue);
+        updateQualityBar();
       }
     } else if (field === 'end') {
       const minEnd = Math.round((cue.start + 0.1) * 10) / 10;
@@ -32,6 +152,8 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
       cue.endTimeStr = secondsToSRT(newEnd);
       if (inputEl) inputEl.value = secondsToDisplay(newEnd);
       syncLiveOverlay();
+      updateCardQualityBadges(cardEl || inputEl?.closest('.cue-card'), cue);
+      updateQualityBar();
     }
   }
 
@@ -50,6 +172,7 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
       cueCardsContainer.querySelector('#btnAddFirstCue')?.addEventListener('click', () => {
         addCueAfter(-1);
       });
+      updateQualityBar();
       return;
     }
     cueCardsContainer.innerHTML = '';
@@ -82,8 +205,13 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
               <input type="text" class="inp-time inp-end sf-time-input" title="Sửa giờ kết thúc (Enter hoặc nhấp ra ngoài để lưu; phím ↑/↓ ±0.1s)" />
               <button type="button" class="btn-step-time btn-end-inc" data-target="end" data-delta="0.1" title="Tăng giờ kết thúc 0.1 giây">+</button>
             </div>
+            <span class="sf-cue-badges">
+              <span class="cue-badge-cjk sf-cue-badge sf-cue-badge--danger hidden" title="Câu này vẫn còn ký tự chữ Hán">CJK</span>
+              <span class="cue-badge-cps sf-cue-badge hidden" title="Tốc độ đọc (ký tự / giây)"></span>
+            </span>
           </div>
           <div class="sf-cue-actions">
+            <button type="button" class="btn-retranslate-cue sf-cue-action sf-cue-action--accent" title="Dịch lại riêng câu phụ đề này">Dịch lại</button>
             <button type="button" class="btn-add sf-cue-action sf-cue-action--add" title="Thêm câu phụ đề mới ngay sau mốc này">+ Thêm</button>
             <button type="button" class="btn-split sf-cue-action" title="Tách câu làm đôi">Tách</button>
             ${!isLast ? '<button type="button" class="btn-merge sf-cue-action" title="Gộp với câu tiếp theo">Gộp</button>' : ''}
@@ -100,10 +228,12 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
       inpStart.value = secondsToDisplay(cue.start);
       inpEnd.value = secondsToDisplay(cue.end);
       textarea.value = cue.text ?? '';
+      updateCardQualityBadges(card, cue);
 
       // Click card -> jump to time and PAUSE (allows user to calmly inspect frame and tweak)
       card.addEventListener('click', (e) => {
         if (
+          e.target.closest('.btn-retranslate-cue') ||
           e.target.closest('.btn-add') ||
           e.target.closest('.btn-split') ||
           e.target.closest('.btn-merge') ||
@@ -133,7 +263,7 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
           const field = btn.dataset.target;
           const delta = parseFloat(btn.dataset.delta);
           const inputEl = field === 'start' ? inpStart : inpEnd;
-          nudgeCueTime(cue, field, delta, inputEl);
+          nudgeCueTime(cue, field, delta, inputEl, card);
         });
       });
 
@@ -143,7 +273,7 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           const delta = e.key === 'ArrowUp' ? 0.1 : -0.1;
-          nudgeCueTime(cue, 'start', delta, inpStart);
+          nudgeCueTime(cue, 'start', delta, inpStart, card);
         } else if (e.key === 'Enter') {
           inpStart.blur();
         }
@@ -157,6 +287,8 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
           previewPlayer.currentTime = val;
           try { previewPlayer.pause(); } catch(err) {}
           syncLiveOverlay();
+          updateCardQualityBadges(card, cue);
+          updateQualityBar();
         } else {
           inpStart.value = secondsToDisplay(cue.start);
         }
@@ -168,7 +300,7 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           const delta = e.key === 'ArrowUp' ? 0.1 : -0.1;
-          nudgeCueTime(cue, 'end', delta, inpEnd);
+          nudgeCueTime(cue, 'end', delta, inpEnd, card);
         } else if (e.key === 'Enter') {
           inpEnd.blur();
         }
@@ -180,6 +312,8 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
           cue.endTimeStr = secondsToSRT(val);
           inpEnd.value = secondsToDisplay(val);
           syncLiveOverlay();
+          updateCardQualityBadges(card, cue);
+          updateQualityBar();
         } else {
           inpEnd.value = secondsToDisplay(cue.end);
         }
@@ -193,9 +327,28 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
           subOverlay.style.display = 'block';
         }
         autoResizeTextarea(textarea);
+        updateCardQualityBadges(card, cue);
+        updateQualityBar();
       });
 
       // Action buttons
+      const btnRetranslateCue = card.querySelector('.btn-retranslate-cue');
+      btnRetranslateCue?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (typeof onRetranslateCue !== 'function' || btnRetranslateCue.disabled) return;
+        const originalText = btnRetranslateCue.textContent;
+        btnRetranslateCue.disabled = true;
+        btnRetranslateCue.textContent = 'Đang dịch...';
+        try {
+          await onRetranslateCue(index);
+        } finally {
+          if (btnRetranslateCue.isConnected) {
+            btnRetranslateCue.disabled = false;
+            btnRetranslateCue.textContent = originalText;
+          }
+        }
+      });
+
       card.querySelector('.btn-add')?.addEventListener('click', (e) => {
         e.stopPropagation();
         addCueAfter(index);
@@ -217,6 +370,7 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
     });
 
     cueCardsContainer.appendChild(fragment);
+    updateQualityBar();
     setTimeout(() => cueCardsContainer.querySelectorAll('.cue-text').forEach(autoResizeTextarea), 50);
   }
 
@@ -447,5 +601,5 @@ export function initEditor({ cueCardsContainer, srtTextarea, cueCountBadge, btnT
     }
   });
 
-  return { renderCueCards, updateSubOverlayStyle, getIsRawMode: () => isRawMode };
+  return { renderCueCards, updateSubOverlayStyle, updateQualityBar, getIsRawMode: () => isRawMode };
 }

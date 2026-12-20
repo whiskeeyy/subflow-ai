@@ -217,22 +217,21 @@ export function showErrorModal({ title, message, suggestion, details, actionText
   modal.classList.remove('hidden');
 }
 
-/**
- * Displays an asynchronous confirmation modal.
- * @param {Object} options
- * @param {string} options.title - Confirmation title
- * @param {string} options.message - Confirmation description
- * @param {string} [options.confirmText='Đồng ý'] - Confirmation button label
- * @param {string} [options.cancelText='Hủy bỏ'] - Cancel button label
- * @param {boolean} [options.isDanger=false] - Whether primary action is destructive
- * @returns {Promise<boolean>} Resolves true if confirmed, false if cancelled
- */
-export function showConfirmModal({ title, message, confirmText = 'Đồng ý', cancelText = 'Hủy bỏ', isDanger = false }) {
+function openConfirmDialog({
+  title,
+  message,
+  confirmText = 'Đồng ý',
+  cancelText = 'Hủy bỏ',
+  isDanger = false,
+  showOption = false,
+  optionLabel = '',
+  optionChecked = false
+}) {
   return new Promise((resolve) => {
     const modal = document.getElementById('studioConfirmModal');
     if (!modal) {
       console.error('studioConfirmModal element not found in DOM');
-      resolve(false);
+      resolve({ confirmed: false, optionChecked: false });
       return;
     }
 
@@ -245,6 +244,9 @@ export function showConfirmModal({ title, message, confirmText = 'Đồng ý', c
     const icon = modal.querySelector('.sf-modal-icon--warn');
     const titleEl = document.getElementById('studioConfirmTitle');
     const msgEl = document.getElementById('studioConfirmMessage');
+    const optionWrap = document.getElementById('studioConfirmOptionWrap');
+    const optionCheckbox = document.getElementById('studioConfirmOptionCheckbox');
+    const optionLabelEl = document.getElementById('studioConfirmOptionLabel');
     const btnConfirm = document.getElementById('studioConfirmBtnYes');
     const btnCancel = document.getElementById('studioConfirmBtnNo');
 
@@ -252,6 +254,18 @@ export function showConfirmModal({ title, message, confirmText = 'Đồng ý', c
     if (icon) icon.classList.toggle('is-danger', Boolean(isDanger));
     if (titleEl) titleEl.textContent = String(title || 'Xác nhận');
     if (msgEl) msgEl.textContent = String(message || '');
+
+    if (optionWrap) {
+      if (showOption && optionLabel) {
+        optionWrap.classList.remove('hidden');
+        if (optionCheckbox) optionCheckbox.checked = Boolean(optionChecked);
+        if (optionLabelEl) optionLabelEl.textContent = String(optionLabel);
+      } else {
+        optionWrap.classList.add('hidden');
+        if (optionCheckbox) optionCheckbox.checked = false;
+      }
+    }
+
     if (btnConfirm) {
       btnConfirm.textContent = String(confirmText || 'Đồng ý');
       btnConfirm.className = isDanger ? 'sf-btn-danger sf-btn-sm' : 'sf-btn-primary sf-btn-sm';
@@ -259,10 +273,12 @@ export function showConfirmModal({ title, message, confirmText = 'Đồng ý', c
     if (btnCancel) btnCancel.textContent = String(cancelText || 'Hủy bỏ');
 
     let settled = false;
-    function cleanup(result) {
+    function cleanup(confirmed) {
       if (settled) return;
       settled = true;
+      const checkedVal = Boolean(showOption && optionCheckbox?.checked);
       modal.classList.add('hidden');
+      if (optionWrap) optionWrap.classList.add('hidden');
       if (btnConfirm) btnConfirm.onclick = null;
       if (btnCancel) btnCancel.onclick = null;
       modal.onclick = null;
@@ -270,7 +286,7 @@ export function showConfirmModal({ title, message, confirmText = 'Đồng ý', c
         document.removeEventListener('keydown', activeConfirmKeyHandler, true);
         activeConfirmKeyHandler = null;
       }
-      resolve(result);
+      resolve({ confirmed: Boolean(confirmed), optionChecked: confirmed ? checkedVal : false });
     }
 
     if (btnConfirm) btnConfirm.onclick = () => cleanup(true);
@@ -290,5 +306,59 @@ export function showConfirmModal({ title, message, confirmText = 'Đồng ý', c
     document.addEventListener('keydown', activeConfirmKeyHandler, true);
 
     modal.classList.remove('hidden');
+  });
+}
+
+/**
+ * Displays an asynchronous confirmation modal.
+ * @param {Object} options
+ * @param {string} options.title - Confirmation title
+ * @param {string} options.message - Confirmation description
+ * @param {string} [options.confirmText='Đồng ý'] - Confirmation button label
+ * @param {string} [options.cancelText='Hủy bỏ'] - Cancel button label
+ * @param {boolean} [options.isDanger=false] - Whether primary action is destructive
+ * @returns {Promise<boolean>} Resolves true if confirmed, false if cancelled
+ */
+export function showConfirmModal({ title, message, confirmText = 'Đồng ý', cancelText = 'Hủy bỏ', isDanger = false }) {
+  return openConfirmDialog({
+    title,
+    message,
+    confirmText,
+    cancelText,
+    isDanger,
+    showOption: false
+  }).then(({ confirmed }) => confirmed);
+}
+
+/**
+ * Displays an asynchronous confirmation modal with an additional checkbox option.
+ * @param {Object} options
+ * @param {string} options.title - Confirmation title
+ * @param {string} options.message - Confirmation description
+ * @param {string} options.optionLabel - Checkbox option label
+ * @param {boolean} [options.optionChecked=false] - Initial checkbox state
+ * @param {string} [options.confirmText='Đồng ý'] - Confirmation button label
+ * @param {string} [options.cancelText='Hủy bỏ'] - Cancel button label
+ * @param {boolean} [options.isDanger=false] - Whether primary action is destructive
+ * @returns {Promise<{confirmed: boolean, optionChecked: boolean}>}
+ */
+export function showConfirmWithOption({
+  title,
+  message,
+  optionLabel,
+  optionChecked = false,
+  confirmText = 'Đồng ý',
+  cancelText = 'Hủy bỏ',
+  isDanger = false
+}) {
+  return openConfirmDialog({
+    title,
+    message,
+    optionLabel,
+    optionChecked,
+    confirmText,
+    cancelText,
+    isDanger,
+    showOption: true
   });
 }

@@ -2477,7 +2477,8 @@ body.sf-body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   padding-left: 15px;
 }
 
@@ -3776,8 +3777,436 @@ body.sf-body {
 .sf-wizard-progress.hidden,
 .sf-error-suggestion.hidden,
 .sf-error-details.hidden,
-.sf-btn-primary.hidden {
+.sf-btn-primary.hidden,
+.sf-quality-bar.hidden,
+.sf-cue-badge.hidden,
+.sf-confirm-option.hidden {
   display: none;
+}
+
+/* ==========================================================================
+   Phase 5 (v2.2) Studio UX Upgrades
+   Quick Run Bar, Quality Strip, Cue Badges, History/Batch Controls, Glossary
+   ========================================================================== */
+
+/* 1. Quick Run Bar (Single & Batch Per-Run Override) */
+.sf-quick-run {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--sf-radius-md);
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.sf-quick-run-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sf-quick-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sf-quick-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sf-ink-muted);
+  white-space: nowrap;
+}
+
+.sf-quick-select {
+  height: 28px;
+  padding: 0 26px 0 9px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-surface);
+  border: 1px solid var(--sf-border);
+  color: var(--sf-ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  max-width: 200px;
+  transition: border-color var(--sf-dur-fast) var(--sf-ease),
+              background-color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-quick-select:hover {
+  border-color: var(--sf-border-strong);
+  background-color: var(--sf-elevated);
+}
+
+.sf-quick-select:focus {
+  outline: none;
+  border-color: var(--sf-accent);
+}
+
+.sf-quick-select option {
+  background-color: var(--sf-surface);
+  color: var(--sf-ink);
+}
+
+.sf-quick-select option:disabled {
+  color: var(--sf-ink-dim);
+}
+
+.sf-quick-run-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sf-quick-run-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--sf-radius-full);
+  background-color: var(--sf-elevated);
+  border: 1px solid var(--sf-border);
+  color: var(--sf-ink-dim);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--sf-dur-fast) var(--sf-ease),
+              border-color var(--sf-dur-fast) var(--sf-ease),
+              color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-quick-run-badge.is-custom {
+  background-color: var(--sf-accent-tint);
+  border-color: var(--sf-accent-border);
+  color: var(--sf-accent-ink);
+}
+
+.sf-quick-run-reset {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--sf-radius-sm);
+  background-color: transparent;
+  border: 1px solid var(--sf-border);
+  color: var(--sf-ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--sf-dur-fast) var(--sf-ease),
+              border-color var(--sf-dur-fast) var(--sf-ease),
+              color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-quick-run-reset:hover {
+  background-color: var(--sf-elevated);
+  border-color: var(--sf-border-strong);
+  color: var(--sf-ink);
+}
+
+/* 2. History Drawer Extended Statuses & Action Variants */
+.sf-history-dot--interrupted {
+  background-color: var(--sf-warn);
+}
+
+.sf-history-dot--review {
+  background-color: var(--sf-accent);
+}
+
+.sf-history-dot--cancelled {
+  background-color: var(--sf-offline);
+}
+
+.sf-history-dot--error {
+  background-color: var(--sf-danger);
+}
+
+.sf-history-status--done {
+  color: var(--sf-ok);
+}
+
+.sf-history-status--interrupted {
+  color: #FDE047;
+}
+
+.sf-history-status--review {
+  color: var(--sf-accent-ink);
+}
+
+.sf-history-status--cancelled {
+  color: var(--sf-ink-dim);
+}
+
+.sf-history-status--error {
+  color: var(--sf-danger-ink);
+}
+
+.sf-hbtn--warn {
+  background-color: rgba(234, 179, 8, 0.10);
+  border-color: rgba(234, 179, 8, 0.30);
+  color: #FDE047;
+}
+
+.sf-hbtn--warn:hover {
+  background-color: rgba(234, 179, 8, 0.20);
+  border-color: rgba(234, 179, 8, 0.48);
+  color: var(--sf-ink);
+}
+
+.sf-hbtn--danger:hover {
+  background-color: var(--sf-danger-tint);
+  border-color: var(--sf-danger-border);
+  color: var(--sf-danger-ink);
+}
+
+/* 3. Batch Queue Cancelled Status Pill & Danger Cancel Button */
+.sf-status-pill--cancelled {
+  background-color: var(--sf-elevated);
+  border-color: var(--sf-border);
+  color: var(--sf-ink-dim);
+}
+
+.sf-status-pill--cancelled .sf-status-pill-dot {
+  background-color: var(--sf-offline);
+}
+
+.sf-qbtn--danger {
+  background-color: var(--sf-danger-tint);
+  border-color: var(--sf-danger-border);
+  color: var(--sf-danger-ink);
+}
+
+.sf-qbtn--danger:hover {
+  background-color: rgba(239, 68, 68, 0.20);
+  border-color: rgba(239, 68, 68, 0.48);
+  color: var(--sf-ink);
+}
+
+/* 4. Confirm Modal Option Checkbox Row */
+.sf-confirm-option {
+  padding: 0 18px 16px 64px;
+}
+
+.sf-confirm-option-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+  color: var(--sf-ink-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-confirm-option-label:hover {
+  border-color: var(--sf-border-strong);
+}
+
+.sf-confirm-option-label .sf-checkbox {
+  margin-top: 0;
+}
+
+/* 5. Studio Subtitle Quality Summary Strip & Cue Badges */
+.sf-quality-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  border-radius: var(--sf-radius-sm);
+  background-color: var(--sf-canvas);
+  border: 1px solid var(--sf-border);
+}
+
+.sf-quality-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sf-ink-dim);
+}
+
+.sf-quality-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--sf-radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sf-quality-pill--ok {
+  background-color: var(--sf-ok-tint);
+  border: 1px solid var(--sf-ok-border);
+  color: var(--sf-ok);
+}
+
+.sf-quality-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--sf-radius-full);
+  flex-shrink: 0;
+}
+
+.sf-quality-dot--ok {
+  background-color: var(--sf-ok);
+}
+
+.sf-quality-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--sf-radius-full);
+  font-family: var(--sf-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--sf-dur-fast) var(--sf-ease),
+              border-color var(--sf-dur-fast) var(--sf-ease),
+              color var(--sf-dur-fast) var(--sf-ease);
+}
+
+.sf-quality-chip--danger {
+  background-color: var(--sf-danger-tint);
+  border: 1px solid var(--sf-danger-border);
+  color: var(--sf-danger-ink);
+}
+
+.sf-quality-chip--danger:hover {
+  background-color: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.50);
+  color: var(--sf-ink);
+}
+
+.sf-quality-chip--warn {
+  background-color: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.32);
+  color: #FDE047;
+}
+
+.sf-quality-chip--warn:hover {
+  background-color: rgba(234, 179, 8, 0.22);
+  border-color: rgba(234, 179, 8, 0.52);
+  color: var(--sf-ink);
+}
+
+.sf-cue-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sf-cue-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-family: var(--sf-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sf-cue-badge--danger {
+  background-color: var(--sf-danger-tint);
+  border: 1px solid var(--sf-danger-border);
+  color: var(--sf-danger-ink);
+}
+
+.sf-cue-badge--warn {
+  background-color: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.32);
+  color: #FDE047;
+}
+
+.sf-cue-card.has-cjk-warn {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.sf-cue-card.sf-cue-flash {
+  animation: sf-cue-flash-ring 900ms var(--sf-ease);
+}
+
+@keyframes sf-cue-flash-ring {
+  0% {
+    box-shadow: 0 0 0 2px var(--sf-accent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.sf-cue-action--accent:hover {
+  background-color: var(--sf-accent-tint);
+  border-color: var(--sf-accent-border);
+  color: var(--sf-accent-ink);
+}
+
+.sf-cue-action:disabled,
+.sf-mini-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* 6. Settings Glossary Textarea */
+.sf-glossary-textarea {
+  height: auto;
+  min-height: 116px;
+  padding: 9px 11px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.sf-inline-code {
+  font-family: var(--sf-font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: var(--sf-elevated);
+  border: 1px solid var(--sf-border);
+  color: var(--sf-accent-ink);
+}
+
+@media (max-width: 640px) {
+  .sf-quick-run {
+    align-items: stretch;
+  }
+  .sf-quick-field {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .sf-quick-select {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+  .sf-quick-run-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sf-confirm-option {
+    padding: 0 18px 16px;
+  }
 }
 
 /* --------------------------------------------------------------------------
