@@ -218,6 +218,8 @@ Toàn bộ thiết kế hệ thống, mô hình bảo mật và giao thức API 
 
 | Tài liệu | Nội dung chi tiết |
 | :--- | :--- |
+| **[Hướng dẫn Cài đặt, Sử dụng & Đóng gói](docs/USER_GUIDE.md)** | Hướng dẫn đầy đủ từ thiết lập môi trường PowerShell 5.1, chạy thử, sử dụng Studio, kiểm thử `pytest` đến đóng gói `.exe` & xử lý sự cố. |
+| **[Theo dõi Tiến độ Phát triển](docs/ROADMAP_PROGRESS.md)** | Tổng hợp tiến độ các giai đoạn 1–5, chỉ số chất lượng (`pytest`, `preflight_check.py`) và các mốc hoàn thiện `v2.1.1` / `v2.2`. |
 | **[Phạm vi & Định nghĩa MVP](docs/SCOPE_AND_MVP.md)** | Bài toán sản phẩm, danh mục chức năng `v2.1` đang vận hành, hạng mục đã lược bỏ & lộ trình `v2.1.1` / `v2.2`. |
 | **[Kiến trúc Phân lớp & Module](docs/ARCHITECTURE.md)** | Sơ đồ kiến trúc 5 tầng, máy trạng thái `VideoRepurposePipeline`, giải thuật dịch lô & cơ chế dự phòng `cuBLAS`. |
 | **[Phân quyền, Bảo mật & Cấu hình](docs/SECURITY_AND_CONFIG.md)** | Mô hình đặc quyền Windows, vệ sinh khóa bí mật, an toàn tiến trình con & đặc tả `settings.json`. |
