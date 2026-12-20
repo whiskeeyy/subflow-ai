@@ -41,7 +41,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     },
     "translation": {
         "engine": "google_gtx",
-        "api_key": ""
+        "api_key": "",
+        "glossary": {}
     },
     "subtitle_preset": {
         "color_bgr": "&H0000FFFF&",
@@ -296,7 +297,9 @@ class SettingsManager:
         """Recursively merges override dictionary into base dictionary."""
         result = dict(base)
         for key, value in override.items():
-            if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            if key == "glossary" and isinstance(value, dict):
+                result[key] = dict(value)
+            elif key in result and isinstance(result[key], dict) and isinstance(value, dict):
                 result[key] = self._deep_merge(result[key], value)
             else:
                 result[key] = value
@@ -308,7 +311,7 @@ class SettingsManager:
             try:
                 content = self.file_path.read_text(encoding="utf-8")
                 loaded = json.loads(content)
-                self._settings = self._deep_merge(DEFAULT_SETTINGS, loaded)
+                self._settings = self._deep_merge(json.loads(json.dumps(DEFAULT_SETTINGS)), loaded)
                 return self._settings
             except Exception as e:
                 logger.error(f"Error reading {self.file_path}: {e}. Restoring defaults.")
