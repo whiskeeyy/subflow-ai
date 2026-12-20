@@ -1,6 +1,7 @@
 import re
 import time
 import logging
+import urllib.parse
 import requests
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -9,12 +10,12 @@ from backend.settings_manager import settings_manager
 
 logger = logging.getLogger("translate_task")
 
-_SRT_BLOCK_PATTERN = re.compile(
-    r"(\d+)\s*\r?\n(\d{2}:\d{2}:\d{2}[,\.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*\r?\n([\s\S]*?)(?=(?:\r?\n\s*\r?\n|\Z))",
-    re.MULTILINE,
+_SRT_TIME_RANGE_PATTERN = re.compile(
+    r"^(\d{2}:\d{2}:\d{2}[,\.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,\.]\d{3})$"
 )
 
-_SENTENCE_END_CHARS = ("。", "！", "？", "!", "?", "；", ";", "…")
+_SENTENCE_END_CHARS = ("。", "！", "？", "!", "?", "；", ";", "…", ".")
+_CLOSING_WRAPPER_CHARS = "\"'”’）】)]»›》」』"
 _CLAUSE_PUNCT_CHARS = (",", ".", ";", ":", "!", "?", "…", "—", "–")
 
 _CJK_PUNCT_MAP: List[Tuple[str, str]] = [
@@ -82,10 +83,22 @@ def parse_srt_blocks(srt_content: str) -> List[Dict[str, Any]]:
 
     cleaned = srt_content.lstrip("\ufeff").strip()
     blocks: List[Dict[str, Any]] = []
-    for m in _SRT_BLOCK_PATTERN.finditer(cleaned):
-        seq = m.group(1).strip()
-        time_range = m.group(2).replace(".", ",").strip()
-        text = m.group(3).strip()
+    for raw_chunk in re.split(r"\r?\n[ \t]*\r?\n+", cleaned):
+        chunk = raw_chunk.strip()
+        if not chunk:
+            continue
+        lines = chunk.splitlines()
+        if len(lines) < 2:
+            continue
+        seq = lines[0].strip()
+        if not seq.isdigit():
+            continue
+        time_match = _SRT_TIME_RANGE_PATTERN.match(lines[1].strip())
+        if not time_match:
+            continue
+
+        time_range = time_match.group(1).replace(".", ",").strip()
+        text = "\n".join(lines[2:]).strip()
 
         start_str, end_str = (part.strip() for part in time_range.split("-->", 1))
         blocks.append({
@@ -113,6 +126,11 @@ def serialize_srt_blocks(blocks: List[Dict[str, Any]]) -> str:
     return "\n\n".join(entries) + "\n"
 
 
+def _is_non_lexical_cue(text: str) -> bool:
+    """Returns True if cue text is empty or contains no alphanumeric/CJK characters."""
+    return not any(ch.isalnum() for ch in (text or ""))
+
+
 def group_cues_by_context(
     blocks: List[Dict[str, Any]],
     max_gap_sec: float = 0.8,
@@ -138,14 +156,16 @@ def group_cues_by_context(
         curr_text = (curr_block.get("text") or "").strip()
         gap = float(curr_block.get("start_sec", 0.0)) - float(prev_block.get("end_sec", 0.0))
 
-        ends_sentence = bool(prev_text) and (
-            prev_text[-1] in _SENTENCE_END_CHARS or prev_text.endswith("...")
+        non_lexical_boundary = _is_non_lexical_cue(prev_text) or _is_non_lexical_cue(curr_text)
+        prev_trimmed = prev_text.rstrip(_CLOSING_WRAPPER_CHARS)
+        ends_sentence = bool(prev_trimmed) and (
+            prev_trimmed[-1] in _SENTENCE_END_CHARS or prev_trimmed.endswith("...")
         )
         gap_exceeded = gap > (max_gap_sec + 1e-6)
         size_exceeded = len(current_group) >= max_group_size
         chars_exceeded = (current_chars + len(curr_text)) > max_chars
 
-        if ends_sentence or gap_exceeded or size_exceeded or chars_exceeded:
+        if non_lexical_boundary or ends_sentence or gap_exceeded or size_exceeded or chars_exceeded:
             groups.append(current_group)
             current_group = [idx]
             current_chars = len(curr_text)
@@ -244,7 +264,11 @@ def _strip_unmatched_brackets(text: str, open_ch: str, close_ch: str) -> str:
     return "".join(ch for idx, ch in enumerate(text) if idx not in remove_indices)
 
 
-def postprocess_vietnamese_subtitle(text: str, is_group_start: bool = True) -> str:
+def postprocess_vietnamese_subtitle(
+    text: str,
+    is_group_start: bool = True,
+    strip_unmatched_brackets: bool = True,
+) -> str:
     """
     Cleans translated Vietnamese subtitle text:
     - Converts CJK punctuation to Latin equivalents
@@ -259,11 +283,15 @@ def postprocess_vietnamese_subtitle(text: str, is_group_start: bool = True) -> s
     for src_ch, dst_ch in _CJK_PUNCT_MAP:
         s = s.replace(src_ch, dst_ch)
 
-    # Remove empty brackets and unmatched stray brackets
+    # Normalize repeated Unicode ellipsis (e.g. Chinese "……") to ASCII "..."
+    s = re.sub(r"…{2,}", "...", s)
+
+    # Remove empty brackets and optionally stray unmatched brackets
     s = re.sub(r"\[\s*\]", "", s)
     s = re.sub(r"\(\s*\)", "", s)
-    s = _strip_unmatched_brackets(s, "[", "]")
-    s = _strip_unmatched_brackets(s, "(", ")")
+    if strip_unmatched_brackets:
+        s = _strip_unmatched_brackets(s, "[", "]")
+        s = _strip_unmatched_brackets(s, "(", ")")
 
     # Normalize lines individually to preserve intentional line breaks
     lines = []
@@ -271,6 +299,12 @@ def postprocess_vietnamese_subtitle(text: str, is_group_start: bool = True) -> s
         ln = re.sub(r"[ \t]+", " ", line).strip()
         if not ln:
             continue
+
+        # Remove spaces before punctuation & inside brackets BEFORE deduplication
+        # so separated punctuation artifacts like "。。" -> ". . " -> ".." get deduped cleanly
+        ln = re.sub(r"\s+([,\.!?;:…])", r"\1", ln)
+        ln = re.sub(r"([\(\[])\s+", r"\1", ln)
+        ln = re.sub(r"\s+([\)\]])", r"\1", ln)
 
         # Deduplicate punctuation artifacts while preserving ellipsis "..."
         ln = re.sub(r",{2,}", ",", ln)
@@ -282,17 +316,12 @@ def postprocess_vietnamese_subtitle(text: str, is_group_start: bool = True) -> s
         # Strip stray leading punctuation (commas/semicolons/colons)
         ln = re.sub(r"^[\s,;:]+", "", ln)
 
-        # Remove spaces before punctuation & inside brackets
-        ln = re.sub(r"\s+([,\.!?;:])", r"\1", ln)
-        ln = re.sub(r"([\(\[])\s+", r"\1", ln)
-        ln = re.sub(r"\s+([\)\]])", r"\1", ln)
-
         # Ensure single space after punctuation when followed by a word char,
         # without breaking decimals (3.5), grouped numbers (1,000), or times (10:30)
         ln = re.sub(r"(?<!\d)([,\.:])([^\s,\.;:!?\"'\)\]])", r"\1 \2", ln)
         ln = re.sub(r"(\d[,\.:])([^\s\d,\.;:!?\"'\)\]])", r"\1 \2", ln)
-        ln = re.sub(r"([;!?])([^\s,\.;:!?\"'\)\]])", r"\1 \2", ln)
-        ln = re.sub(r"([\)\]])([^\s,\.;:!?\"'\)\]])", r"\1 \2", ln)
+        ln = re.sub(r"([;!?…])([^\s,\.;:!?…\"'\)\]])", r"\1 \2", ln)
+        ln = re.sub(r"([\)\]])([^\s,\.;:!?…\"'\)\]])", r"\1 \2", ln)
 
         ln = re.sub(r"[ \t]+", " ", ln).strip()
         if ln:
@@ -324,31 +353,87 @@ def normalize_glossary(glossary: Optional[Dict[str, str]]) -> Dict[str, str]:
     return normalized
 
 
+def _build_glossary_term_pattern(term: str) -> str:
+    """Builds a regex fragment for a glossary key, adding ASCII word boundaries when applicable."""
+    escaped = re.escape(term)
+    if term and term[0].isascii() and (term[0].isalnum() or term[0] == "_"):
+        escaped = r"(?<![A-Za-z0-9_])" + escaped
+    if term and term[-1].isascii() and (term[-1].isalnum() or term[-1] == "_"):
+        escaped = escaped + r"(?![A-Za-z0-9_])"
+    return escaped
+
+
 def apply_glossary_placeholders(
     text: str,
     glossary: Dict[str, str],
 ) -> Tuple[str, Dict[str, str]]:
     """
-    Replaces glossary terms (sorted longest-first to avoid partial matches)
-    with uppercase alphanumeric placeholders ZXGLOSS0XZ, ZXGLOSS1XZ, ...
+    Replaces glossary terms in a single pass (sorted longest-first to avoid partial matches
+    and placeholder self-collision) with uppercase alphanumeric placeholders ZXGLOSS0XZ, ZXGLOSS1XZ, ...
     Returns (replaced_text, placeholder_map).
     """
     clean_glossary = normalize_glossary(glossary)
     if not text or not clean_glossary:
         return text, {}
 
-    replaced = text
+    sorted_terms = sorted(clean_glossary.keys(), key=len, reverse=True)
+    pattern = re.compile("|".join(_build_glossary_term_pattern(term) for term in sorted_terms))
+
     placeholder_map: Dict[str, str] = {}
-    counter = 0
+    term_to_ph: Dict[str, str] = {}
 
-    for src_term in sorted(clean_glossary.keys(), key=len, reverse=True):
-        if src_term in replaced:
-            placeholder = f"ZXGLOSS{counter}XZ"
-            counter += 1
-            replaced = replaced.replace(src_term, placeholder)
-            placeholder_map[placeholder] = clean_glossary[src_term]
+    def _replace(match: re.Match) -> str:
+        src_term = match.group(0)
+        ph = term_to_ph.get(src_term)
+        if ph is None:
+            ph = f"ZXGLOSS{len(term_to_ph)}XZ"
+            term_to_ph[src_term] = ph
+            placeholder_map[ph] = clean_glossary[src_term]
+        return ph
 
+    replaced = pattern.sub(_replace, text)
     return replaced, placeholder_map
+
+
+def _apply_glossary_to_srt_text(
+    srt_text: str,
+    glossary: Dict[str, str],
+) -> Tuple[str, Dict[str, str]]:
+    """
+    Masks glossary terms ONLY inside SRT cue text blocks so sequence numbers
+    and timestamps are never altered by numeric or ASCII glossary entries.
+    """
+    clean_glossary = normalize_glossary(glossary)
+    if not srt_text or not clean_glossary:
+        return srt_text, {}
+
+    blocks = parse_srt_blocks(srt_text)
+    if not blocks:
+        return apply_glossary_placeholders(srt_text, clean_glossary)
+
+    sorted_terms = sorted(clean_glossary.keys(), key=len, reverse=True)
+    pattern = re.compile("|".join(_build_glossary_term_pattern(term) for term in sorted_terms))
+
+    placeholder_map: Dict[str, str] = {}
+    term_to_ph: Dict[str, str] = {}
+
+    def _replace(match: re.Match) -> str:
+        src_term = match.group(0)
+        ph = term_to_ph.get(src_term)
+        if ph is None:
+            ph = f"ZXGLOSS{len(term_to_ph)}XZ"
+            term_to_ph[src_term] = ph
+            placeholder_map[ph] = clean_glossary[src_term]
+        return ph
+
+    masked_blocks: List[Dict[str, Any]] = []
+    for blk in blocks:
+        masked_blocks.append({
+            **blk,
+            "text": pattern.sub(_replace, blk.get("text") or ""),
+        })
+
+    return serialize_srt_blocks(masked_blocks), placeholder_map
 
 
 def restore_glossary_placeholders(
@@ -358,27 +443,41 @@ def restore_glossary_placeholders(
 ) -> str:
     """
     Restores glossary placeholders case-insensitively and applies target-side
-    replacements for any remaining un-replaced source glossary terms (longest-first).
+    replacements for any remaining un-replaced source glossary terms in a single
+    pass (preventing double-replacement when targets contain source terms).
     """
     if not text:
         return ""
 
-    result = text
-    for placeholder, target in (placeholder_map or {}).items():
-        if placeholder:
-            result = re.sub(
-                re.escape(placeholder),
-                lambda _, repl=target: repl,
-                result,
-                flags=re.IGNORECASE,
-            )
-
+    upper_ph_map: Dict[str, str] = {
+        ph.upper(): target
+        for ph, target in (placeholder_map or {}).items()
+        if ph
+    }
     clean_glossary = normalize_glossary(glossary)
-    for src_term in sorted(clean_glossary.keys(), key=len, reverse=True):
-        if src_term in result:
-            result = result.replace(src_term, clean_glossary[src_term])
 
-    return result
+    pattern_parts: List[str] = [
+        f"(?i:{re.escape(ph)})"
+        for ph in sorted(upper_ph_map.keys(), key=len, reverse=True)
+    ]
+    pattern_parts.extend(
+        _build_glossary_term_pattern(src_term)
+        for src_term in sorted(clean_glossary.keys(), key=len, reverse=True)
+    )
+
+    if not pattern_parts:
+        return text
+
+    combined_pattern = re.compile("|".join(pattern_parts))
+
+    def _restore(match: re.Match) -> str:
+        token = match.group(0)
+        upper_tok = token.upper()
+        if upper_tok in upper_ph_map:
+            return upper_ph_map[upper_tok]
+        return clean_glossary.get(token, token)
+
+    return combined_pattern.sub(_restore, text)
 
 
 def translate_single_mymemory(text: str) -> str:
@@ -469,25 +568,61 @@ def translate_srt_free_google(
     total_blocks = len(blocks)
     groups = group_cues_by_context(blocks)
 
-    # Prepare masked source text and placeholder maps for each context group
+    # Prepare masked source text and placeholder maps for each context group;
+    # keep empty / punctuation-only standalone cues local so they never steal words
+    # or waste batch quota.
     group_payloads: List[Tuple[int, List[int], str, Dict[str, str]]] = []
+    translated_map: Dict[int, str] = {}
+    completed = 0
+
     for g_idx, cue_indices in enumerate(groups):
+        if len(cue_indices) == 1 and _is_non_lexical_cue(blocks[cue_indices[0]]["text"]):
+            c_idx = cue_indices[0]
+            raw_non_lex = blocks[c_idx]["text"].strip()
+            translated_map[c_idx] = (
+                postprocess_vietnamese_subtitle(raw_non_lex, is_group_start=False) or raw_non_lex
+                if raw_non_lex
+                else ""
+            )
+            completed += 1
+            if progress_callback:
+                progress_callback(completed, total_blocks)
+            continue
+
         combined_source = " ".join(blocks[c_idx]["text"].strip() for c_idx in cue_indices).strip()
         masked_text, ph_map = apply_glossary_placeholders(combined_source, clean_glossary)
         group_payloads.append((g_idx, cue_indices, masked_text, ph_map))
 
     tag_pattern = re.compile(r"\[(\d+)\]\s*(.*?)(?=\s*\[\d+\]|\Z)", re.DOTALL)
     group_translated_map: Dict[int, str] = {}
-    translated_map: Dict[int, str] = {}
 
-    chunk_size = 25
-    completed = 0
+    # Chunk by both max group count (25) and safe UTF-8 URL-encoded byte budget
+    # to prevent HTTP 414 URI Too Long on GET requests.
+    max_chunk_groups = 25
+    max_url_bytes = 3500
+    chunks: List[List[Tuple[int, List[int], str, Dict[str, str]]]] = []
+    current_chunk: List[Tuple[int, List[int], str, Dict[str, str]]] = []
+    current_encoded_bytes = 0
 
-    for i in range(0, len(group_payloads), chunk_size):
+    for item in group_payloads:
+        g_idx, _, masked, _ = item
+        line_str = f"[{g_idx}] {masked}"
+        line_bytes = len(urllib.parse.quote(line_str, safe=""))
+        projected = current_encoded_bytes + (3 if current_chunk else 0) + line_bytes
+        if current_chunk and (len(current_chunk) >= max_chunk_groups or projected > max_url_bytes):
+            chunks.append(current_chunk)
+            current_chunk = [item]
+            current_encoded_bytes = line_bytes
+        else:
+            current_chunk.append(item)
+            current_encoded_bytes = projected
+    if current_chunk:
+        chunks.append(current_chunk)
+
+    for chunk_idx, chunk_groups in enumerate(chunks):
         if cancel_check and cancel_check():
             raise RuntimeError("Tác vụ dịch thuật đã bị người dùng hủy bỏ.")
 
-        chunk_groups = group_payloads[i : i + chunk_size]
         tagged_text = "\n".join(f"[{g_idx}] {masked}" for g_idx, _, masked, _ in chunk_groups)
 
         # Step 1: Batch translation via clients5 dict-chrome-ex
@@ -514,7 +649,7 @@ def translate_srt_free_google(
             else:
                 logger.warning(f"Batch translation returned status {r.status_code}. Using fallback for this chunk.")
         except Exception as exc:
-            logger.warning(f"Batch request error for chunk {i}: {exc}")
+            logger.warning(f"Batch request error for chunk {chunk_idx}: {exc}")
 
         # Step 2: Validate each context group, split to cues, fallback when needed
         for g_idx, cue_indices, masked_text, ph_map in chunk_groups:
@@ -533,6 +668,7 @@ def translate_srt_free_google(
                 restored_group = restore_glossary_placeholders(fallback_group, ph_map, clean_glossary)
 
             group_blocks = [blocks[c_idx] for c_idx in cue_indices]
+            used_group_split = False
 
             if len(cue_indices) == 1:
                 cue_texts = [restored_group]
@@ -555,15 +691,20 @@ def translate_srt_free_google(
                         cue_texts.append(cue_restored)
                 else:
                     cue_texts = split_cues
+                    used_group_split = True
 
             for pos, (c_idx, cue_text) in enumerate(zip(cue_indices, cue_texts)):
-                final_cue = postprocess_vietnamese_subtitle(cue_text, is_group_start=(pos == 0))
+                final_cue = postprocess_vietnamese_subtitle(
+                    cue_text,
+                    is_group_start=(pos == 0),
+                    strip_unmatched_brackets=(not used_group_split),
+                )
                 translated_map[c_idx] = final_cue
                 completed += 1
                 if progress_callback:
                     progress_callback(completed, total_blocks)
 
-        if i + chunk_size < len(group_payloads):
+        if chunk_idx + 1 < len(chunks):
             time.sleep(0.08)
 
     if cancel_check and cancel_check():
@@ -574,9 +715,13 @@ def translate_srt_free_google(
     cjk_remained = 0
 
     for idx_num, blk in enumerate(blocks):
-        trans_text = (translated_map.get(idx_num) or blk["text"]).strip()
-        if not trans_text:
-            trans_text = "..."
+        src_raw = (blk.get("text") or "").strip()
+        if not src_raw:
+            trans_text = ""
+        else:
+            trans_text = (translated_map.get(idx_num) or src_raw).strip()
+            if not trans_text:
+                trans_text = "..."
         if has_cjk(trans_text):
             cjk_remained += 1
         output_blocks.append({
@@ -614,7 +759,9 @@ def translate_srt_openai(chinese_srt: str, api_key: str, output_srt_path: Option
         "2. VĂN PHONG TỰ NHIÊN: Dịch thoát ý, tự nhiên như lời người Việt đang kể chuyện hoặc lồng tiếng. "
         "   Chuyển ngữ các thành ngữ, tiếng lóng tiếng Trung sang cách nói đời thường của người Việt.\n"
         "3. ĐỊNH DẠNG ĐẦU RA: Chỉ trả về nội dung text SRT thuần túy. KHÔNG bọc trong markdown code block (không dùng ``` hay ```srt). "
-        "   KHÔNG thêm bất kỳ lời mở đầu, giải thích hay ghi chú nào."
+        "   KHÔNG thêm bất kỳ lời mở đầu, giải thích hay ghi chú nào.\n"
+        "4. BẢO TOÀN PLACEHOLDER: Giữ nguyên tuyệt đối các mã dạng ZXGLOSS0XZ, ZXGLOSS1XZ... nếu xuất hiện trong phụ đề; "
+        "   không dịch, không xóa và không thay đổi ký tự của các mã này."
     )
     user_prompt = f"Hãy dịch file phụ đề SRT tiếng Trung sau đây sang tiếng Việt:\n\n{chinese_srt}"
 
@@ -694,7 +841,7 @@ def translate_srt_to_vietnamese(
             input_srt = chinese_srt
             global_ph_map: Dict[str, str] = {}
             if effective_glossary:
-                input_srt, global_ph_map = apply_glossary_placeholders(chinese_srt, effective_glossary)
+                input_srt, global_ph_map = _apply_glossary_to_srt_text(chinese_srt, effective_glossary)
 
             raw_result = translate_srt_openai(input_srt, configured_key, output_srt_path)
             final_result = _postprocess_srt_with_glossary(raw_result, global_ph_map, effective_glossary)
@@ -878,7 +1025,7 @@ def retranslate_srt(
             ]
             mini_srt = serialize_srt_blocks(mini_blocks)
             masked_mini, mini_ph_map = (
-                apply_glossary_placeholders(mini_srt, effective_glossary)
+                _apply_glossary_to_srt_text(mini_srt, effective_glossary)
                 if effective_glossary
                 else (mini_srt, {})
             )

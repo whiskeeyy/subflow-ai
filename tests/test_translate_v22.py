@@ -458,6 +458,16 @@ def test_translate_srt_to_vietnamese_engine_override_and_glossary(isolated_setti
         return "1\n00:00:00,000 --> 00:00:01,000\nchào ZXGLOSS0XZ 。\n"
 
     monkeypatch.setattr(tt, "translate_srt_openai", fake_openai_3arg)
+    monkeypatch.setattr(
+        tt,
+        "translate_srt_free_google",
+        lambda *a, **kw: pytest.fail("Should not fall back to Free Engine"),
+    )
+    monkeypatch.setattr(
+        tt,
+        "translate_single_google",
+        lambda *a, **kw: pytest.fail("Should not fall back to single Google engine"),
+    )
 
     res_openai = tt.translate_srt_to_vietnamese(
         srt,
@@ -581,4 +591,267 @@ def test_retranslate_srt_mode_cues_index_fallback_empty_source_and_invalid_mode(
     # 3) Invalid mode raises ValueError
     with pytest.raises(ValueError):
         tt.retranslate_srt(source_srt=source_srt, mode="unknown")
+
+
+# ---------------------------------------------------------------------------
+# 10. Regression Tests for v2.2 Audit Fixes (P1 + targeted P2)
+# ---------------------------------------------------------------------------
+
+def test_parse_srt_blocks_preserves_empty_cue_without_swallowing_next_cue():
+    from backend.tasks.translate_task import parse_srt_blocks
+
+    srt_with_empty = (
+        "1\n"
+        "00:00:00,000 --> 00:00:01,000\n"
+        "\n"
+        "2\n"
+        "00:00:01,000 --> 00:00:02,000\n"
+        "Hello\n\n"
+        "3\n"
+        "00:00:02,000 --> 00:00:03,000\n"
+    )
+    blocks = parse_srt_blocks(srt_with_empty)
+    assert len(blocks) == 3
+    assert blocks[0]["seq"] == "1"
+    assert blocks[0]["time_range"] == "00:00:00,000 --> 00:00:01,000"
+    assert blocks[0]["text"] == ""
+    assert blocks[1]["seq"] == "2"
+    assert blocks[1]["time_range"] == "00:00:01,000 --> 00:00:02,000"
+    assert blocks[1]["text"] == "Hello"
+    assert blocks[2]["seq"] == "3"
+    assert blocks[2]["time_range"] == "00:00:02,000 --> 00:00:03,000"
+    assert blocks[2]["text"] == ""
+
+
+def test_group_cues_by_context_isolates_empty_punct_cues_and_quoted_sentence_ends():
+    from backend.tasks.translate_task import group_cues_by_context
+
+    # Empty and punctuation-only cues must never group with adjacent lexical cues
+    blocks_non_lex = [
+        {"seq": "1", "time_range": "", "start_sec": 0.0, "end_sec": 1.0, "text": ""},
+        {"seq": "2", "time_range": "", "start_sec": 1.1, "end_sec": 2.0, "text": "你好"},
+        {"seq": "3", "time_range": "", "start_sec": 2.1, "end_sec": 3.0, "text": "..."},
+        {"seq": "4", "time_range": "", "start_sec": 3.1, "end_sec": 4.0, "text": "世界"},
+    ]
+    assert group_cues_by_context(blocks_non_lex) == [[0], [1], [2], [3]]
+
+    # Sentence-ending punctuation inside closing quotes/brackets & ASCII '.' close group
+    blocks_quoted = [
+        {"seq": "1", "time_range": "", "start_sec": 0.0, "end_sec": 1.0, "text": "他说：“你好。”"},
+        {"seq": "2", "time_range": "", "start_sec": 1.1, "end_sec": 2.0, "text": "（真的吗？）"},
+        {"seq": "3", "time_range": "", "start_sec": 2.1, "end_sec": 3.0, "text": "Hello world."},
+        {"seq": "4", "time_range": "", "start_sec": 3.1, "end_sec": 4.0, "text": "Next line"},
+    ]
+    assert group_cues_by_context(blocks_quoted) == [[0], [1], [2], [3]]
+
+
+def test_translate_srt_free_google_does_not_steal_words_for_empty_cue(isolated_settings, monkeypatch):
+    tt = isolated_settings.tt_mod
+    monkeypatch.setattr(tt.time, "sleep", lambda _: None)
+
+    srt = (
+        "1\n00:00:00,000 --> 00:00:01,000\n\n"
+        "2\n00:00:01,100 --> 00:00:02,000\n你好\n"
+    )
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = [["[1] Xin chào"]]
+        return resp
+
+    monkeypatch.setattr(tt.requests, "get", fake_get)
+    monkeypatch.setattr(tt, "translate_single_google", lambda s: "Xin chào" if s == "你好" else s)
+
+    result = tt.translate_srt_free_google(srt)
+    blocks = tt.parse_srt_blocks(result)
+    assert len(blocks) == 2
+    assert blocks[1]["text"] == "Xin chào"
+    assert blocks[0]["text"] != "Xin"
+
+
+def test_translate_srt_free_google_preserves_balanced_brackets_across_split_cues(isolated_settings, monkeypatch):
+    tt = isolated_settings.tt_mod
+    monkeypatch.setattr(tt.time, "sleep", lambda _: None)
+
+    srt = (
+        "1\n00:00:00,000 --> 00:00:01,500\n这是一件很重要的事\n\n"
+        "2\n00:00:01,700 --> 00:00:03,200\n所以请务必记住\n"
+    )
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = [[
+            "[0] Đây là điều quan trọng (như tôi đã nói trước đây) nên hãy nhớ kỹ"
+        ]]
+        return resp
+
+    monkeypatch.setattr(tt.requests, "get", fake_get)
+
+    result = tt.translate_srt_free_google(srt)
+    blocks = tt.parse_srt_blocks(result)
+    assert len(blocks) == 2
+    rejoined = f"{blocks[0]['text']} {blocks[1]['text']}"
+    assert "(như tôi đã nói trước đây)" in rejoined
+
+
+def test_postprocess_vietnamese_subtitle_dedups_spaced_cjk_punct_and_double_ellipsis():
+    from backend.tasks.translate_task import postprocess_vietnamese_subtitle
+
+    assert postprocess_vietnamese_subtitle("xin chào。。", is_group_start=True) == "Xin chào."
+    assert postprocess_vietnamese_subtitle("xin chào 。。。。", is_group_start=True) == "Xin chào..."
+    assert postprocess_vietnamese_subtitle("xin chào ，， bạn", is_group_start=True) == "Xin chào, bạn"
+    assert postprocess_vietnamese_subtitle("xin chào , , bạn", is_group_start=True) == "Xin chào, bạn"
+    assert postprocess_vietnamese_subtitle("xin chào . . bạn", is_group_start=True) == "Xin chào. bạn"
+    ellipsis_res = postprocess_vietnamese_subtitle("xin chào ……tôi đi", is_group_start=True)
+    assert "……" not in ellipsis_res
+    assert ellipsis_res == "Xin chào... tôi đi"
+
+
+def test_glossary_no_placeholder_self_collision_or_target_double_replacement():
+    from backend.tasks.translate_task import (
+        apply_glossary_placeholders,
+        restore_glossary_placeholders,
+    )
+
+    # Keys that are substrings of ZXGLOSS0XZ ("OS", "0") must not corrupt earlier placeholders
+    g_coll = {"仙尊大人": "Tiên Tôn Đại Nhân", "OS": "Hệ điều hành", "0": "không"}
+    masked, ph_map = apply_glossary_placeholders("拜见仙尊大人", g_coll)
+    assert "ZXGLOSS0XZ" in masked
+    assert len(ph_map) == 1
+    restored = restore_glossary_placeholders(f"Bái kiến {masked.replace('拜见', '').lower()}", ph_map, g_coll)
+    assert restored == "Bái kiến Tiên Tôn Đại Nhân"
+    assert "zxgloss" not in restored.lower()
+
+    # Target containing source term must NOT be double-replaced on restore
+    g_self = {"SubFlow": "SubFlow AI", "AI": "AI (Trí tuệ nhân tạo)"}
+    masked_self, ph_map_self = apply_glossary_placeholders("Dùng SubFlow và AI", g_self)
+    restored_self = restore_glossary_placeholders(masked_self, ph_map_self, g_self)
+    assert restored_self == "Dùng SubFlow AI và AI (Trí tuệ nhân tạo)"
+
+    # ASCII glossary keys must not match inside unrelated Latin words
+    g_latin = {"AI": "Trí tuệ nhân tạo"}
+    masked_latin, ph_map_latin = apply_glossary_placeholders("WAIT for MAIN AI", g_latin)
+    restored_latin = restore_glossary_placeholders(masked_latin, ph_map_latin, g_latin)
+    assert restored_latin == "WAIT for MAIN Trí tuệ nhân tạo"
+
+
+def test_openai_glossary_masks_cue_text_only_preserving_timestamps_and_seq(isolated_settings, monkeypatch):
+    tt = isolated_settings.tt_mod
+    sm = isolated_settings.sm
+    sm.save_settings({
+        "translation": {
+            "engine": "openai",
+            "api_key": "sk-test-key-12345",
+        }
+    })
+
+    srt = (
+        "1\n"
+        "00:00:01,000 --> 00:00:02,000\n"
+        "第01集\n"
+    )
+    glossary = {"01": "tập một"}
+    seen_openai_inputs = []
+
+    def fake_openai_3arg(chinese_srt, api_key, output_srt_path=None):
+        seen_openai_inputs.append(chinese_srt)
+        # Timestamps and seq MUST remain completely untouched
+        assert "00:00:01,000 --> 00:00:02,000" in chinese_srt
+        assert "ZXGLOSS0XZ" in chinese_srt
+        return chinese_srt.replace("第ZXGLOSS0XZ集", "đây là ZXGLOSS0XZ")
+
+    monkeypatch.setattr(tt, "translate_srt_openai", fake_openai_3arg)
+    monkeypatch.setattr(
+        tt,
+        "translate_srt_free_google",
+        lambda *a, **kw: pytest.fail("Should not fall back to Free Engine"),
+    )
+    monkeypatch.setattr(
+        tt,
+        "translate_single_google",
+        lambda *a, **kw: pytest.fail("Should not fall back to single Google engine"),
+    )
+
+    # 1) translate_srt_to_vietnamese OpenAI path
+    res = tt.translate_srt_to_vietnamese(srt, engine_override="openai", glossary=glossary)
+    blocks = tt.parse_srt_blocks(res)
+    assert len(blocks) == 1
+    assert blocks[0]["time_range"] == "00:00:01,000 --> 00:00:02,000"
+    assert blocks[0]["text"] == "Đây là tập một"
+
+    # 2) retranslate_srt(mode="cues") OpenAI path
+    seen_openai_inputs.clear()
+    retrans = tt.retranslate_srt(
+        source_srt=srt,
+        current_srt="1\n00:00:01,000 --> 00:00:02,000\nCũ\n",
+        mode="cues",
+        cue_indices=[1],
+        engine_override="openai",
+        glossary=glossary,
+    )
+    assert len(seen_openai_inputs) == 1
+    rblocks = tt.parse_srt_blocks(retrans["srt_content"])
+    assert len(rblocks) == 1
+    assert rblocks[0]["time_range"] == "00:00:01,000 --> 00:00:02,000"
+    assert rblocks[0]["text"] == "Đây là tập một"
+
+
+def test_translate_srt_free_google_chunks_by_url_byte_budget_preventing_http_414(isolated_settings, monkeypatch):
+    import urllib.parse
+
+    tt = isolated_settings.tt_mod
+    monkeypatch.setattr(tt.time, "sleep", lambda _: None)
+
+    # Build 25 long context groups (~112 CJK chars each => ~27KB encoded if sent in 1 GET)
+    lines = []
+    for idx in range(25):
+        start_s = idx * 3
+        end_s = start_s + 2
+        text = "今天天气真好我们一起去公园玩吧" * 7 + "。"
+        lines.append(
+            f"{idx + 1}\n"
+            f"00:{start_s // 60:02d}:{start_s % 60:02d},000 --> 00:{end_s // 60:02d}:{end_s % 60:02d},000\n"
+            f"{text}"
+        )
+    long_srt = "\n\n".join(lines) + "\n"
+
+    encoded_lengths = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        encoded = urllib.parse.urlencode(params or {})
+        encoded_lengths.append(len(encoded))
+        q = (params or {}).get("q", "")
+        # Echo back valid Vietnamese lines for each [g_idx] tag in q
+        import re as _re
+        tags = _re.findall(r"\[(\d+)\]", q)
+        out = "\n".join(f"[{t}] Hôm nay trời đẹp lắm." for t in tags)
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = [[out]]
+        return resp
+
+    monkeypatch.setattr(tt.requests, "get", fake_get)
+
+    res = tt.translate_srt_free_google(long_srt)
+    assert len(tt.parse_srt_blocks(res)) == 25
+    assert len(encoded_lengths) > 1
+    assert max(encoded_lengths) <= 4500
+
+
+def test_settings_manager_deep_merge_coerces_non_dict_glossary_to_empty_dict(isolated_settings):
+    sm = isolated_settings.sm
+
+    sm.save_settings({"translation": {"glossary": {"仙尊": "Tiên Tôn"}}})
+    assert sm.get_settings()["translation"]["glossary"] == {"仙尊": "Tiên Tôn"}
+
+    # Non-dict glossary overrides (None, list, str) must coerce safely to {}
+    for invalid_val in (None, ["bad"], "invalid"):
+        merged = sm._deep_merge(sm.get_settings(), {"translation": {"glossary": invalid_val}})
+        assert merged["translation"]["glossary"] == {}
+
+    sm.save_settings({"translation": {"glossary": None}})
+    assert sm.get_settings()["translation"]["glossary"] == {}
+
 
