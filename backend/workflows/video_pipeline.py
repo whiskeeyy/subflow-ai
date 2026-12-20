@@ -145,14 +145,14 @@ class VideoRepurposePipeline:
         Step 3 (60% -> 79%): Translate Chinese SRT to Vietnamese SRT with live sentence counter.
         PAUSE (80%): Emit ACTION_REQUIRED with srt_content & video_url for interactive preview.
         """
-        if not self.video_path.exists():
-            raise FileNotFoundError(
-                f"Không tìm thấy tệp video đầu vào: {self.video_path}. Vui lòng tải file lên lại."
-            )
-
         loop = asyncio.get_running_loop()
 
         try:
+            if not self.video_path.exists():
+                raise FileNotFoundError(
+                    f"Không tìm thấy tệp video đầu vào: {self.video_path}. Vui lòng tải file lên lại."
+                )
+
             # Step 1: Extract Audio (0% -> 15%)
             if self._cancelled:
                 raise RuntimeError("Tác vụ đã bị người dùng hủy bỏ.")

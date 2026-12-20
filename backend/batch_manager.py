@@ -5,6 +5,7 @@ Allows reviewing scripts and batch rendering Phase 2.
 """
 import asyncio
 import logging
+import threading
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 
@@ -32,6 +33,7 @@ class BatchManager:
         self._active_pipelines: Dict[str, VideoRepurposePipeline] = {}
         self._cancelled_tasks: set = set()
         self._active_render_procs: Dict[str, Any] = {}
+        self._cancel_events: Dict[str, threading.Event] = {}
 
     @classmethod
     def get_instance(cls) -> "BatchManager":
@@ -95,6 +97,9 @@ class BatchManager:
             return False
 
         self._cancelled_tasks.add(task_id)
+        cancel_evt = self._cancel_events.get(task_id)
+        if cancel_evt is not None:
+            cancel_evt.set()
         task["status"] = "cancelled"
         task["message"] = "Đã hủy tác vụ theo yêu cầu."
 
@@ -120,7 +125,10 @@ class BatchManager:
         return True
 
     def remove_task(self, task_id: str) -> None:
-        """Removes all tracking state for a task from BatchManager."""
+        """Removes all tracking state for a task from BatchManager while keeping in-flight cancel tokens signalled."""
+        cancel_evt = self._cancel_events.pop(task_id, None)
+        if cancel_evt is not None:
+            cancel_evt.set()
         self._tasks.pop(task_id, None)
         self._active_pipelines.pop(task_id, None)
         self._active_render_procs.pop(task_id, None)
@@ -229,11 +237,17 @@ class BatchManager:
 
     def trigger_render_task(self, task_id: str, sub_style: Optional[dict] = None) -> Dict[str, Any]:
         """Kích hoạt nhúng phụ đề cho 1 tác vụ chạy bất đồng bộ (non-blocking)."""
+        if not task_id or not isinstance(task_id, str) or "/" in task_id or "\\" in task_id or ".." in task_id:
+            raise ValueError(f"task_id không hợp lệ: {task_id}")
         outputs_dir = settings_manager.get_output_dir()
+        outputs_root = outputs_dir.resolve()
+        task_dir = (outputs_root / task_id).resolve()
+        if not task_dir.is_relative_to(outputs_root) or task_dir == outputs_root:
+            raise ValueError(f"task_id vượt ngoài phạm vi thư mục lưu trữ: {task_id}")
+
         task = self._tasks.get(task_id)
         if not task:
-            task_dir = outputs_dir / task_id
-            if task_dir.exists():
+            if task_dir.exists() and task_dir.is_dir():
                 task = {
                     "task_id": task_id,
                     "filename": task_id,
@@ -249,7 +263,10 @@ class BatchManager:
             else:
                 raise ValueError(f"Task {task_id} không tồn tại trong hàng đợi.")
 
+        self._cancelled_tasks.discard(task_id)
+        self._cancel_events[task_id] = threading.Event()
         task["status"] = "rendering"
+        task["error"] = None
         task["percent"] = 80
         task["message"] = "Đang chuẩn bị nhúng phụ đề..."
         asyncio.create_task(self._safe_render_task(task_id, sub_style))
@@ -262,6 +279,15 @@ class BatchManager:
                 await self.render_task(task_id, sub_style)
             except Exception as e:
                 logger.error(f"Render failed for {task_id}: {e}", exc_info=True)
+                task = self._tasks.get(task_id)
+                if task and task.get("status") == "rendering":
+                    task["status"] = "error"
+                    task["error"] = str(e)
+                    task["message"] = f"Lỗi render: {str(e)}"
+                    try:
+                        mark_task_error(task_id)
+                    except Exception:
+                        pass
 
     async def render_task(self, task_id: str, sub_style: Optional[dict] = None) -> Dict[str, Any]:
         """Renders hardsubs for a single task."""
@@ -269,22 +295,17 @@ class BatchManager:
         if not task:
             raise ValueError(f"Task {task_id} không tồn tại trong hàng đợi.")
 
-        outputs_dir = settings_manager.get_output_dir()
-        task_dir = outputs_dir / task_id
-        video_path = task_dir / "video_goc.mp4"
-        srt_path = task_dir / "sub_viet.srt"
-        final_video_path = task_dir / "final_video.mp4"
+        cancel_evt = self._cancel_events.get(task_id)
+        if cancel_evt is None:
+            cancel_evt = threading.Event()
+            if task_id in self._cancelled_tasks or task.get("status") == "cancelled":
+                cancel_evt.set()
+            self._cancel_events[task_id] = cancel_evt
 
-        if not video_path.exists() or not srt_path.exists():
-            raise FileNotFoundError("Không tìm thấy file video hoặc srt của task.")
+        def is_cancelled() -> bool:
+            return cancel_evt.is_set() or task_id in self._cancelled_tasks
 
-        style = sub_style or {}
-        primary_color = style.get("color_bgr", "&H0000FFFF&")
-        font_size = int(style.get("font_size", 54))
-        margin_v = int(style.get("margin_v", 90))
-        play_res_y = int(style.get("play_res_y", 1080))
-
-        if task_id in self._cancelled_tasks or task.get("status") == "cancelled":
+        if is_cancelled() or task.get("status") == "cancelled":
             task["status"] = "cancelled"
             task["message"] = "Đã hủy tác vụ."
             try:
@@ -293,11 +314,26 @@ class BatchManager:
                 pass
             return task
 
-        task["status"] = "rendering"
-        task["percent"] = 85
-        task["message"] = "Đang nhúng phụ đề bằng FFmpeg..."
-
         try:
+            outputs_dir = settings_manager.get_output_dir()
+            task_dir = outputs_dir / task_id
+            video_path = task_dir / "video_goc.mp4"
+            srt_path = task_dir / "sub_viet.srt"
+            final_video_path = task_dir / "final_video.mp4"
+
+            if not video_path.exists() or not srt_path.exists():
+                raise FileNotFoundError("Không tìm thấy file video hoặc srt của task.")
+
+            style = sub_style or {}
+            primary_color = style.get("color_bgr", "&H0000FFFF&")
+            font_size = int(style.get("font_size", 54))
+            margin_v = int(style.get("margin_v", 90))
+            play_res_y = int(style.get("play_res_y", 1080))
+
+            task["status"] = "rendering"
+            task["percent"] = 85
+            task["message"] = "Đang nhúng phụ đề bằng FFmpeg..."
+
             await asyncio.to_thread(
                 burn_subtitles_to_video,
                 video_path=str(video_path),
@@ -308,10 +344,10 @@ class BatchManager:
                 margin_v=margin_v,
                 play_res_y=play_res_y,
                 use_gpu=True,
-                cancel_check=lambda: task_id in self._cancelled_tasks,
+                cancel_check=is_cancelled,
                 on_process_started=lambda proc: self._active_render_procs.__setitem__(task_id, proc),
             )
-            if task_id in self._cancelled_tasks:
+            if is_cancelled():
                 task["status"] = "cancelled"
                 task["message"] = "Đã hủy tác vụ."
                 try:
@@ -326,7 +362,7 @@ class BatchManager:
             mark_task_done(task_id)
             return task
         except Exception as exc:
-            if task_id in self._cancelled_tasks:
+            if is_cancelled():
                 task["status"] = "cancelled"
                 task["message"] = "Đã hủy tác vụ."
                 try:
@@ -346,6 +382,8 @@ class BatchManager:
             raise
         finally:
             self._active_render_procs.pop(task_id, None)
+            if self._cancel_events.get(task_id) is cancel_evt:
+                self._cancel_events.pop(task_id, None)
 
     async def render_all_reviewed(self, sub_style: Optional[dict] = None) -> List[Dict[str, Any]]:
         """Renders all tasks currently in 'waiting_review' state."""

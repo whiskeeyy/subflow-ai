@@ -750,3 +750,242 @@ def test_get_whisper_model_override_and_pipeline_error_cancel_history_sync(isola
     hist2 = {i["task_id"]: i for i in isolated_env.hs_mod.load_history()}
     assert hist2["task_can02"]["status"] == "cancelled"
 
+
+# ---------------------------------------------------------------------------
+# 6. Regression Tests for v2.2 QA Audit Fixes (P0 / P1 / P2)
+# ---------------------------------------------------------------------------
+
+def test_delete_history_rejects_non_task_folder_and_regular_file(isolated_env):
+    out_dir = isolated_env.out_dir
+    unrelated_dir = out_dir / "ClientWork"
+    unrelated_dir.mkdir(parents=True, exist_ok=True)
+    (unrelated_dir / "important.txt").write_text("keep", encoding="utf-8")
+
+    # Seed history.json so it exists as a regular file inside outputs_dir
+    isolated_env.hs_mod.create_task_entry("task_legit01", "legit.mp4")
+    history_file = out_dir / "history.json"
+    assert history_file.is_file()
+
+    client = TestClient(isolated_env.app)
+
+    # Non-task subfolder must be rejected and left intact
+    res_dir = client.delete("/api/history/ClientWork", params={"delete_files": "true"})
+    assert res_dir.status_code == 400
+    assert unrelated_dir.exists()
+    assert (unrelated_dir / "important.txt").exists()
+
+    # Regular file inside outputs_dir must be rejected (400), never 500 or deleted
+    res_file = client.delete("/api/history/history.json", params={"delete_files": "true"})
+    assert res_file.status_code == 400
+    assert history_file.exists()
+
+
+def test_delete_active_task_with_files_does_not_resurrect_stub_or_break_render_cancel(isolated_env, monkeypatch):
+    hs = isolated_env.hs_mod
+    bm = isolated_env.batch_manager
+    out_dir = isolated_env.out_dir
+
+    # Subcase A: delete_files=true followed by unwinding mark_task_cancelled / mark_task_error
+    zombie_dir = out_dir / "task_zombie01"
+    zombie_dir.mkdir(parents=True, exist_ok=True)
+    (zombie_dir / "video_goc.mp4").write_bytes(b"mp4")
+    hs.create_task_entry("task_zombie01", "zombie.mp4")
+
+    client = TestClient(isolated_env.app)
+    res_del = client.delete("/api/history/task_zombie01", params={"delete_files": "true"})
+    assert res_del.status_code == 200
+    assert not zombie_dir.exists()
+
+    hs.mark_task_cancelled("task_zombie01")
+    hs.mark_task_error("task_zombie01")
+    assert all(i["task_id"] != "task_zombie01" for i in hs.load_history())
+
+    # Subcase B: cancel_task + remove_task mid-render must keep cancel_check True
+    render_dir = out_dir / "task_delrender"
+    render_dir.mkdir(parents=True, exist_ok=True)
+    (render_dir / "video_goc.mp4").write_bytes(b"mp4")
+    (render_dir / "sub_viet.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nHi\n", encoding="utf-8")
+    hs.create_task_entry("task_delrender", "delrender.mp4")
+
+    bm._tasks["task_delrender"] = {
+        "task_id": "task_delrender",
+        "filename": "delrender.mp4",
+        "status": "rendering",
+    }
+
+    cancel_states = []
+
+    def fake_burn(**kwargs):
+        bm.cancel_task("task_delrender")
+        bm.remove_task("task_delrender")
+        hs.delete_history_entry("task_delrender", delete_files=True)
+        cancel_states.append(kwargs["cancel_check"]())
+        raise RuntimeError("FFmpeg killed")
+
+    monkeypatch.setattr(isolated_env.bm_mod, "burn_subtitles_to_video", fake_burn)
+    res = asyncio.run(bm.render_task("task_delrender"))
+    assert cancel_states == [True]
+    assert res["status"] == "cancelled"
+    assert all(i["task_id"] != "task_delrender" for i in hs.load_history())
+
+
+def test_static_js_css_responses_include_no_cache_header(isolated_env):
+    client = TestClient(isolated_env.app)
+    res_js = client.get("/js/app.js")
+    assert res_js.status_code == 200
+    assert "no-cache" in (res_js.headers.get("cache-control") or "").lower()
+
+    res_css = client.get("/css/studio.css")
+    assert res_css.status_code == 200
+    assert "no-cache" in (res_css.headers.get("cache-control") or "").lower()
+
+
+def test_history_and_cancel_ignore_idle_completed_single_pipeline(isolated_env):
+    import backend.workflows.video_pipeline as vp_mod
+
+    hs = isolated_env.hs_mod
+    hs.create_task_entry("task_done_ws", "done.mp4")
+    hs.mark_task_done("task_done_ws")
+
+    hs.create_task_entry("task_wait_ws", "wait.mp4")
+    hs.mark_task_waiting_review("task_wait_ws")
+
+    hs.create_task_entry("task_run_ws", "run.mp4")
+
+    done_pipe = vp_mod.VideoRepurposePipeline(task_id="task_done_ws")
+    done_pipe.state = vp_mod.PipelineState.SUCCESS
+    wait_pipe = vp_mod.VideoRepurposePipeline(task_id="task_wait_ws")
+    wait_pipe.state = vp_mod.PipelineState.WAITING_FOR_EDIT
+    run_pipe = vp_mod.VideoRepurposePipeline(task_id="task_run_ws")
+    run_pipe.state = vp_mod.PipelineState.TRANSCRIBING
+
+    isolated_env.app_module.active_pipelines["task_done_ws"] = done_pipe
+    isolated_env.app_module.active_pipelines["task_wait_ws"] = wait_pipe
+    isolated_env.app_module.active_pipelines["task_run_ws"] = run_pipe
+
+    client = TestClient(isolated_env.app)
+    items = {i["task_id"]: i for i in client.get("/api/history").json()}
+
+    assert items["task_done_ws"]["is_active"] is False
+    assert items["task_done_ws"]["status"] == "done"
+    assert items["task_wait_ws"]["is_active"] is False
+    assert items["task_wait_ws"]["status"] == "waiting_review"
+    assert items["task_run_ws"]["is_active"] is True
+    assert items["task_run_ws"]["status"] == "processing"
+
+    # Cancelling an already-completed Single pipeline must NOT overwrite done -> cancelled
+    cancel_done = client.post("/api/pipeline/cancel", json={"task_id": "task_done_ws"})
+    assert cancel_done.status_code == 200
+    assert cancel_done.json()["cancelled"] is False
+    hist_after = {i["task_id"]: i for i in hs.load_history()}
+    assert hist_after["task_done_ws"]["status"] == "done"
+
+
+def test_batch_cancelled_task_can_be_rerendered_and_missing_files_set_error(isolated_env, monkeypatch):
+    bm = isolated_env.batch_manager
+    out_dir = isolated_env.out_dir
+
+    # Subcase A: Cancelled task can be re-rendered after trigger_render_task
+    task_dir = out_dir / "task_rerend01"
+    task_dir.mkdir(parents=True, exist_ok=True)
+    (task_dir / "video_goc.mp4").write_bytes(b"mp4")
+    (task_dir / "sub_viet.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nHi\n", encoding="utf-8")
+    isolated_env.hs_mod.create_task_entry("task_rerend01", "rerend.mp4")
+
+    bm._tasks["task_rerend01"] = {
+        "task_id": "task_rerend01",
+        "filename": "rerend.mp4",
+        "status": "rendering",
+    }
+    assert bm.cancel_task("task_rerend01") is True
+    assert bm.get_task("task_rerend01")["status"] == "cancelled"
+
+    def fake_burn_ok(**kwargs):
+        assert kwargs["cancel_check"]() is False
+        Path(kwargs["output_path"]).write_bytes(b"final")
+        return kwargs["output_path"]
+
+    monkeypatch.setattr(isolated_env.bm_mod, "burn_subtitles_to_video", fake_burn_ok)
+
+    async def run_rerender():
+        bm.trigger_render_task("task_rerend01")
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run_rerender())
+    assert bm.get_task("task_rerend01")["status"] == "done"
+
+    # Subcase B: Missing video/srt during _safe_render_task must transition to 'error', not stick at 'rendering'
+    missing_dir = out_dir / "task_missing02"
+    missing_dir.mkdir(parents=True, exist_ok=True)
+    isolated_env.hs_mod.create_task_entry("task_missing02", "missing.mp4")
+
+    async def run_missing_render():
+        bm.trigger_render_task("task_missing02")
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run_missing_render())
+    assert bm.get_task("task_missing02")["status"] == "error"
+    assert "task_missing02" not in bm.get_active_task_ids()
+
+
+def test_settings_diagnostics_exposes_has_openai_key_and_retranslate_reports_engine_used(isolated_env, monkeypatch):
+    from backend.tasks import translate_task
+
+    monkeypatch.setattr(isolated_env.app_module, "OPENAI_API_KEY", "")
+    isolated_env.settings_manager.save_settings({"translation": {"api_key": "", "engine": "google_gtx"}})
+
+    client = TestClient(isolated_env.app)
+    res_no_key = client.get("/api/settings")
+    assert res_no_key.status_code == 200
+    assert res_no_key.json()["diagnostics"]["has_openai_key"] is False
+
+    # Retranslate with openai when no key -> reports engine_used="google_gtx" and fallback_used=True
+    task_dir = isolated_env.out_dir / "task_engcheck"
+    task_dir.mkdir(parents=True, exist_ok=True)
+    (task_dir / "sub_chinese.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\n你好\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        translate_task,
+        "retranslate_srt",
+        lambda **kw: {
+            "srt_content": "1\n00:00:00,000 --> 00:00:01,000\nXin chào\n",
+            "retranslated_indices": [1],
+            "cjk_remaining": 0,
+            "total_cues": 1,
+        },
+        raising=False,
+    )
+
+    res_rt = client.post("/api/tasks/task_engcheck/retranslate", json={"mode": "all", "engine": "openai"})
+    assert res_rt.status_code == 200
+    body_rt = res_rt.json()
+    assert body_rt["engine_used"] == "google_gtx"
+    assert body_rt["fallback_used"] is True
+
+    # Now set valid key -> has_openai_key True and engine_used="openai"
+    isolated_env.settings_manager.save_settings({"translation": {"api_key": "sk-test-valid-key"}})
+    res_has_key = client.get("/api/settings")
+    assert res_has_key.status_code == 200
+    assert res_has_key.json()["diagnostics"]["has_openai_key"] is True
+
+    res_rt2 = client.post("/api/tasks/task_engcheck/retranslate", json={"mode": "all", "engine": "openai"})
+    assert res_rt2.status_code == 200
+    assert res_rt2.json()["engine_used"] == "openai"
+    assert res_rt2.json()["fallback_used"] is False
+
+
+def test_history_reconcile_falls_back_srt_url_to_sub_viet_raw(isolated_env):
+    out_dir = isolated_env.out_dir
+    hs = isolated_env.hs_mod
+
+    task_dir = out_dir / "task_rawonly01"
+    task_dir.mkdir(parents=True, exist_ok=True)
+    (task_dir / "sub_viet_raw.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nXin chào\n", encoding="utf-8")
+    hs.create_task_entry("task_rawonly01", "rawonly.mp4")
+
+    client = TestClient(isolated_env.app)
+    items = {i["task_id"]: i for i in client.get("/api/history").json()}
+    assert items["task_rawonly01"]["has_srt"] is True
+    assert items["task_rawonly01"]["srt_url"] == "/outputs/task_rawonly01/sub_viet_raw.srt"
+
+

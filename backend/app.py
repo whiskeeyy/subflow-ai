@@ -1,5 +1,6 @@
 # FastAPI entrypoint - Upload & Two-Phase Pipeline
 import os
+import re
 import sys
 import uuid
 import json
@@ -9,7 +10,7 @@ import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query, UploadFile, File, Form
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -20,7 +21,7 @@ from backend.config import (
     OPENAI_API_KEY,
 )
 from backend.settings_manager import settings_manager, diagnose_system
-from backend.workflows.video_pipeline import VideoRepurposePipeline, normalize_run_options
+from backend.workflows.video_pipeline import VideoRepurposePipeline, PipelineState, normalize_run_options
 from backend.tasks.merge_task import burn_subtitles_to_video
 from backend.tasks import translate_task
 from backend.batch_manager import batch_manager
@@ -40,6 +41,15 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def no_cache_frontend_assets(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/js/") or path.startswith("/css/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 from backend.history_store import (
     load_history,
     upsert_history,
@@ -52,19 +62,34 @@ from backend.history_store import (
 
 active_pipelines: Dict[str, VideoRepurposePipeline] = {}
 
+_TASK_ID_PATTERN = re.compile(r"^task_[A-Za-z0-9_-]+$")
+_INACTIVE_SINGLE_STATES = {
+    PipelineState.WAITING_FOR_EDIT,
+    PipelineState.SUCCESS,
+    PipelineState.ERROR,
+    PipelineState.CANCELLED,
+}
+
+
+def _is_single_pipeline_active(pipeline: Any) -> bool:
+    """Returns True only when a Single pipeline is actively running (not waiting_review/done/cancelled/error)."""
+    if getattr(pipeline, "_cancelled", False) is True:
+        return False
+    state = getattr(pipeline, "state", None)
+    if isinstance(state, str):
+        return state not in _INACTIVE_SINGLE_STATES
+    return True
+
 
 def _is_safe_task_id(task_id: str) -> bool:
-    """Validates task_id against empty/path-traversal and verifies outputs_dir containment."""
+    """Validates task_id strictly as a SubFlow task_* identifier inside outputs_dir."""
     if not task_id or not isinstance(task_id, str):
         return False
     cleaned = task_id.strip()
     if (
         not cleaned
         or cleaned != task_id
-        or "/" in cleaned
-        or "\\" in cleaned
-        or cleaned in (".", "..")
-        or ".." in cleaned
+        or not _TASK_ID_PATTERN.fullmatch(cleaned)
     ):
         return False
     outputs_root = settings_manager.get_output_dir().resolve()
@@ -79,7 +104,10 @@ def _is_safe_task_id(task_id: str) -> bool:
 async def get_history():
     """Returns list of processed projects for the history drawer with live status reconciliation."""
     raw_items = load_history()
-    active_task_ids = set(active_pipelines.keys()) | batch_manager.get_active_task_ids()
+    active_single_ids = {
+        tid for tid, pipe in active_pipelines.items() if _is_single_pipeline_active(pipe)
+    }
+    active_task_ids = active_single_ids | batch_manager.get_active_task_ids()
     items = reconcile_history_statuses(raw_items, active_task_ids)
     now = datetime.date.today()
 
@@ -128,6 +156,11 @@ async def delete_history_endpoint(
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Thư mục dự án đang được sử dụng bởi tiến trình khác, vui lòng thử lại sau: {exc}",
+        )
 
     return {
         "status": "deleted",
@@ -397,10 +430,19 @@ async def retranslate_task_subtitles(task_id: str, payload: dict):
     task_dir.mkdir(parents=True, exist_ok=True)
     viet_srt_path.write_text(result["srt_content"], encoding="utf-8")
 
+    trans_cfg = settings_manager.get_settings().get("translation", {})
+    requested_engine = engine or trans_cfg.get("engine") or "google_gtx"
+    effective_key = (trans_cfg.get("api_key", "") or "").strip() or (OPENAI_API_KEY or "").strip()
+    has_valid_key = bool(effective_key and effective_key.startswith("sk-"))
+    engine_used = "openai" if (requested_engine == "openai" and has_valid_key) else "google_gtx"
+    fallback_used = requested_engine == "openai" and not has_valid_key
+
     return {
         "status": "success",
         "task_id": task_id,
         "mode": mode,
+        "engine_used": engine_used,
+        "fallback_used": fallback_used,
         "retranslated_indices": result["retranslated_indices"],
         "srt_content": result["srt_content"],
         "cjk_remaining": result["cjk_remaining"],
@@ -440,7 +482,11 @@ async def get_settings_endpoint():
     Returns current configuration combined with hardware and system diagnostics.
     """
     settings = settings_manager.get_settings()
-    diagnostics = await asyncio.to_thread(diagnose_system)
+    diagnostics = dict(await asyncio.to_thread(diagnose_system))
+    settings_key = (settings.get("translation", {}).get("api_key", "") or "").strip()
+    env_key = (OPENAI_API_KEY or "").strip()
+    effective_key = settings_key or env_key
+    diagnostics["has_openai_key"] = bool(effective_key and effective_key.startswith("sk-"))
     return {
         "settings": settings,
         "diagnostics": diagnostics
@@ -681,7 +727,7 @@ async def cancel_pipeline_endpoint(payload: dict):
 
     cancelled = False
     source = "none"
-    if task_id in active_pipelines:
+    if task_id in active_pipelines and _is_single_pipeline_active(active_pipelines[task_id]):
         active_pipelines[task_id].cancel()
         cancelled = True
         source = "single"

@@ -4,12 +4,32 @@ Keeps a history.json in the outputs directory.
 Used by app.py (upload/re-render) and video_pipeline.py (on SUCCESS).
 """
 import json
+import re
 import shutil
+import threading
+import time
 import datetime
 from pathlib import Path
 from typing import Set
 
 from backend.settings_manager import settings_manager
+
+_TASK_ID_PATTERN = re.compile(r"^task_[A-Za-z0-9_-]+$")
+_history_lock = threading.RLock()
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
+    try:
+        tmp_path.write_text(content, encoding="utf-8")
+        tmp_path.replace(path)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 
 def _get_outputs_dir() -> Path:
@@ -38,26 +58,22 @@ def _load_dismissed_ids() -> Set[str]:
 
 
 def _save_dismissed_ids(dismissed_ids: Set[str]) -> None:
-    outputs_dir = _get_outputs_dir()
-    outputs_dir.mkdir(parents=True, exist_ok=True)
-    _get_dismissed_file().write_text(
-        json.dumps(sorted(dismissed_ids), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    with _history_lock:
+        _atomic_write_text(
+            _get_dismissed_file(),
+            json.dumps(sorted(dismissed_ids), ensure_ascii=False, indent=2),
+        )
 
 
 def _validate_task_id(task_id: str) -> Path:
-    """Validates task_id against empty/path-traversal and returns resolved task_dir inside outputs_dir."""
+    """Validates task_id strictly as a SubFlow task_* identifier inside outputs_dir."""
     if not task_id or not isinstance(task_id, str):
         raise ValueError("task_id không được để trống.")
     cleaned = task_id.strip()
     if (
         not cleaned
         or cleaned != task_id
-        or "/" in cleaned
-        or "\\" in cleaned
-        or cleaned in (".", "..")
-        or ".." in cleaned
+        or not _TASK_ID_PATTERN.fullmatch(cleaned)
     ):
         raise ValueError(f"task_id không hợp lệ: {task_id}")
 
@@ -71,6 +87,18 @@ def _validate_task_id(task_id: str) -> Path:
         raise ValueError(f"task_id vượt ngoài phạm vi thư mục lưu trữ: {task_id}")
 
     return task_dir
+
+
+def _rmtree_with_retry(target_dir: Path, attempts: int = 5, delay_sec: float = 0.1) -> None:
+    """Removes a directory tree, retrying briefly on transient Windows file locks."""
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(target_dir)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay_sec)
 
 
 def load_history() -> list:
@@ -125,33 +153,45 @@ def load_history() -> list:
 
 
 def save_history(items: list) -> None:
-    outputs_dir = _get_outputs_dir()
-    outputs_dir.mkdir(parents=True, exist_ok=True)
-    _get_history_file().write_text(
-        json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    with _history_lock:
+        _atomic_write_text(
+            _get_history_file(),
+            json.dumps(items, ensure_ascii=False, indent=2),
+        )
 
 
 def upsert_history(entry: dict) -> None:
     """Insert or update a history entry keyed by task_id. Keeps last 50."""
-    items = load_history()
-    idx = next(
-        (i for i, h in enumerate(items) if h.get("task_id") == entry["task_id"]), -1
-    )
-    if idx >= 0:
-        items[idx].update(entry)
-    else:
-        items.insert(0, entry)
-    save_history(items[:50])
+    with _history_lock:
+        items = load_history()
+        idx = next(
+            (i for i, h in enumerate(items) if h.get("task_id") == entry["task_id"]), -1
+        )
+        if idx >= 0:
+            items[idx].update(entry)
+        else:
+            items.insert(0, entry)
+        save_history(items[:50])
 
 
 def update_task_status(task_id: str, status: str) -> None:
-    """Updates status for a task in history (skips dismissed tombstoned tasks)."""
+    """
+    Updates status for an existing task in history.
+    Skips dismissed tombstoned tasks and never inserts partial stub entries for deleted tasks.
+    """
     if not task_id:
         return
-    if task_id in _load_dismissed_ids():
-        return
-    upsert_history({"task_id": task_id, "status": status})
+    with _history_lock:
+        if task_id in _load_dismissed_ids():
+            return
+        items = load_history()
+        idx = next(
+            (i for i, h in enumerate(items) if h.get("task_id") == task_id), -1
+        )
+        if idx < 0:
+            return
+        items[idx]["status"] = status
+        save_history(items[:50])
 
 
 def mark_task_done(task_id: str) -> None:
@@ -215,12 +255,13 @@ def reconcile_history_statuses(items: list, active_task_ids: set) -> list:
         copy_item["is_active"] = is_active
 
         has_srt = False
-        if tid and isinstance(tid, str) and "/" not in tid and "\\" not in tid and ".." not in tid:
+        if tid and isinstance(tid, str) and _TASK_ID_PATTERN.fullmatch(tid):
             task_dir = outputs_dir / tid
-            has_srt = bool(
-                (task_dir / "sub_viet.srt").exists()
-                or (task_dir / "sub_viet_raw.srt").exists()
-            )
+            has_viet = (task_dir / "sub_viet.srt").exists()
+            has_raw = (task_dir / "sub_viet_raw.srt").exists()
+            has_srt = bool(has_viet or has_raw)
+            if not has_viet and has_raw:
+                copy_item["srt_url"] = f"/outputs/{tid}/sub_viet_raw.srt"
         copy_item["has_srt"] = has_srt
         reconciled.append(copy_item)
 
@@ -235,38 +276,46 @@ def delete_history_entry(task_id: str, delete_files: bool = False) -> dict:
     """
     task_dir = _validate_task_id(task_id)
 
-    history_file = _get_history_file()
-    items = []
-    if history_file.exists():
-        try:
-            loaded = json.loads(history_file.read_text(encoding="utf-8"))
-            if isinstance(loaded, list):
-                items = loaded
-        except Exception:
-            items = []
+    with _history_lock:
+        history_file = _get_history_file()
+        items = []
+        if history_file.exists():
+            try:
+                loaded = json.loads(history_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    items = loaded
+            except Exception:
+                items = []
 
-    remaining = [h for h in items if h.get("task_id") != task_id]
-    found_in_history = len(remaining) != len(items)
+        remaining = [h for h in items if h.get("task_id") != task_id]
+        found_in_history = len(remaining) != len(items)
+        dir_exists = task_dir.exists() and task_dir.is_dir()
 
-    if not found_in_history and not task_dir.exists():
-        raise FileNotFoundError(f"Không tìm thấy dự án '{task_id}' trong lịch sử hoặc thư mục lưu trữ.")
+        if not found_in_history and not dir_exists:
+            raise FileNotFoundError(f"Không tìm thấy dự án '{task_id}' trong lịch sử hoặc thư mục lưu trữ.")
 
-    if found_in_history:
-        save_history(remaining)
+        if found_in_history:
+            save_history(remaining)
 
-    deleted_files = False
-    dismissed_ids = _load_dismissed_ids()
+        deleted_files = False
+        dismissed_ids = _load_dismissed_ids()
 
-    if delete_files:
-        if task_dir.exists():
-            shutil.rmtree(task_dir)
-            deleted_files = True
-        if task_id in dismissed_ids:
+        if delete_files:
+            # Temporarily guard against concurrent status updates while removing directory
+            had_tombstone = task_id in dismissed_ids
+            if not had_tombstone:
+                dismissed_ids.add(task_id)
+                _save_dismissed_ids(dismissed_ids)
+
+            if dir_exists:
+                _rmtree_with_retry(task_dir)
+                deleted_files = True
+
             dismissed_ids.discard(task_id)
             _save_dismissed_ids(dismissed_ids)
-    else:
-        dismissed_ids.add(task_id)
-        _save_dismissed_ids(dismissed_ids)
+        else:
+            dismissed_ids.add(task_id)
+            _save_dismissed_ids(dismissed_ids)
 
     return {
         "status": "deleted",
