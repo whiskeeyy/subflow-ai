@@ -102,5 +102,5 @@ Thumbs.db
 Desktop.ini
 
 # --- Scratch Scripts ---
-test_*.py
+/test_*.py
 scratch/
